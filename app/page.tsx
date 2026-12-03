@@ -244,6 +244,20 @@ function obtenerIniciales(nombre: string): string {
   return `${partes[0][0] ?? ""}${partes[1][0] ?? ""}`.toUpperCase();
 }
 
+function normalizarUrlSegura(urlRaw: string): string {
+  const limpia = urlRaw.trim();
+  if (!limpia) return "";
+  try {
+    const parsed = new URL(limpia);
+    if (parsed.protocol === "https:") {
+      return parsed.toString();
+    }
+    return "";
+  } catch {
+    return "";
+  }
+}
+
 function formatearEtiquetaConectado(
   perfil: Pick<
     PerfilJugador,
@@ -362,11 +376,12 @@ function AvatarJugador({
         : "w-7 h-7 text-[11px]";
 
   const estilosColor = COLORES_ACENTO[color];
+  const avatarSeguro = normalizarUrlSegura(avatarUrl ?? "");
 
-  if (avatarUrl && avatarUrl.trim()) {
+  if (avatarSeguro) {
     return (
       <img
-        src={avatarUrl.trim()}
+        src={avatarSeguro}
         alt={nombre}
         className={`${dim} rounded-full object-cover border-2 ${
           oscuro ? "border-slate-700" : "border-white shadow-2xs"
@@ -612,6 +627,7 @@ export default function HomePage() {
     Record<string, string>
   >({});
   const [guardandoId, setGuardandoId] = useState<string | null>(null);
+  const [avisoSala, setAvisoSala] = useState<string>("");
 
   const emailKeyActual = normalizarEmail(usuarioGoogle?.email);
   const tieneUsuarioSeleccionado =
@@ -736,7 +752,9 @@ export default function HomePage() {
         const extras: JuegoCatalogoRoblox[] = snapshot.docs.map((d) => {
           const data = d.data();
           const placeId = String(data.placeId ?? "").trim();
-          const imagenGuardada = String(data.imagenUrl ?? "").trim();
+          const imagenGuardada = normalizarUrlSegura(
+            String(data.imagenUrl ?? "")
+          );
           return {
             id: d.id,
             titulo: String(data.titulo ?? "").trim(),
@@ -766,7 +784,9 @@ export default function HomePage() {
       );
       if (!resp.ok) return "";
       const data = await resp.json();
-      return typeof data?.imageUrl === "string" ? data.imageUrl : "";
+      return typeof data?.imageUrl === "string"
+        ? normalizarUrlSegura(data.imageUrl)
+        : "";
     } catch {
       return "";
     }
@@ -789,8 +809,9 @@ export default function HomePage() {
       }
     }
 
-    if (juego.imagenOficialApi) {
-      setNuevaImagenUrl(juego.imagenOficialApi);
+    const portadaCatalogo = normalizarUrlSegura(juego.imagenOficialApi ?? "");
+    if (portadaCatalogo) {
+      setNuevaImagenUrl(portadaCatalogo);
       setEstadoPortada("Portada del catálogo cargada.");
       return;
     }
@@ -798,8 +819,8 @@ export default function HomePage() {
     setNuevaImagenUrl("");
     setEstadoPortada(
       juego.verificado
-        ? "No se pudo cargar la portada ahora; podés pegar una URL."
-        : "Este juego aún no tiene Place ID verificado: ingresá un Place ID o URL."
+        ? "No se pudo cargar la portada ahora; podés pegar una URL con https://."
+        : "Este juego aún no tiene Place ID verificado: ingresá un Place ID o URL con https://."
     );
   }
 
@@ -868,7 +889,7 @@ export default function HomePage() {
           usuarioGoogle.email?.split("@")[0]?.trim() ||
           "Jugador"
       );
-      setAvatarUrlDraft(usuarioGoogle.photoURL ?? "");
+      setAvatarUrlDraft(normalizarUrlSegura(usuarioGoogle.photoURL ?? ""));
       setIconoDraft("estrella");
       setColorIdentDraft("violeta");
       setColorPrincipalDraft(preferenciasActivas.colorPrincipal);
@@ -895,7 +916,7 @@ export default function HomePage() {
       user.displayName?.trim() ||
       (emailKey ? emailKey.split("@")[0] : "") ||
       "Jugador";
-    const fotoInicial = user.photoURL ?? "";
+    const fotoInicial = normalizarUrlSegura(user.photoURL ?? "");
 
     if (emailKey) {
       try {
@@ -906,7 +927,7 @@ export default function HomePage() {
           const perfilExistente: PerfilJugador = {
             emailKey,
             apodo: String(data.apodo ?? apodoInicial).trim() || apodoInicial,
-            avatarUrl: String(data.avatarUrl ?? fotoInicial),
+            avatarUrl: normalizarUrlSegura(String(data.avatarUrl ?? fotoInicial)),
             icono: normalizarIcono(data.icono),
             colorIdentificativo: normalizarColor(
               data.colorIdentificativo ?? data.color
@@ -939,7 +960,7 @@ export default function HomePage() {
           const perfilLocal: PerfilJugador = {
             emailKey,
             apodo: String(parsed.apodo ?? apodoInicial).trim() || apodoInicial,
-            avatarUrl: String(parsed.avatarUrl ?? fotoInicial),
+            avatarUrl: normalizarUrlSegura(String(parsed.avatarUrl ?? fotoInicial)),
             icono: normalizarIcono(parsed.icono),
             colorIdentificativo: normalizarColor(
               parsed.colorIdentificativo ?? parsed.color
@@ -1091,6 +1112,15 @@ export default function HomePage() {
       return;
     }
 
+    const avatarCrudo = avatarUrlDraft.trim();
+    const avatarValidado = normalizarUrlSegura(avatarCrudo);
+    if (avatarCrudo && !avatarValidado) {
+      setErrorPerfil(
+        "Ingresá una URL válida con https:// o dejá el campo vacío."
+      );
+      return;
+    }
+
     setGuardandoPerfil(true);
     try {
       const nuevasPrefs: PreferenciasVisuales = {
@@ -1105,7 +1135,7 @@ export default function HomePage() {
         const perfilEditado: PerfilJugador = {
           emailKey: emailKeyActual,
           apodo: apodoLimpio.slice(0, 24),
-          avatarUrl: avatarUrlDraft.trim(),
+          avatarUrl: avatarValidado,
           icono: iconoDraft,
           colorIdentificativo: colorIdentDraft,
           preferencias: nuevasPrefs,
@@ -1255,7 +1285,7 @@ export default function HomePage() {
           salaId: String(data.salaId ?? ""),
           titulo: String(data.titulo ?? ""),
           genero: String(data.genero ?? ""),
-          imagenUrl: String(data.imagenUrl ?? ""),
+          imagenUrl: normalizarUrlSegura(String(data.imagenUrl ?? "")),
           pendiente: Boolean(data.pendiente ?? false),
           calificaciones: extraerCalificacionesDesdeDoc(data),
           creadoEnMs,
@@ -1328,6 +1358,7 @@ export default function HomePage() {
       },
       (error) => {
         console.error("Error al escuchar juegos de la sala:", error);
+        setAvisoSala("No se pudieron cargar los juegos en tiempo real.");
         setCargandoLista(false);
       }
     );
@@ -1337,6 +1368,7 @@ export default function HomePage() {
 
   async function recargarJuegosManualmente() {
     if (!salaActiva) return;
+    setAvisoSala("");
     setRefrescandoManual(true);
     try {
       const consulta = query(
@@ -1347,6 +1379,7 @@ export default function HomePage() {
       aplicarSnapshotJuegos(snapshot.docs);
     } catch (error) {
       console.error("Error al recargar juegos:", error);
+      setAvisoSala("No se pudo actualizar la lista de juegos.");
     } finally {
       setRefrescandoManual(false);
     }
@@ -1412,7 +1445,7 @@ export default function HomePage() {
         const perfilInicial: PerfilJugador = {
           emailKey,
           apodo: apodoCustom,
-          avatarUrl: credencial.user.photoURL ?? "",
+          avatarUrl: normalizarUrlSegura(credencial.user.photoURL ?? ""),
           icono: "estrella",
           colorIdentificativo: "violeta",
           preferencias: { ...PREFS_POR_DEFECTO },
@@ -1492,6 +1525,7 @@ export default function HomePage() {
 
   async function manejarSalirAlInicio() {
     setErrorAuth("");
+    setAvisoSala("");
     setSalaActiva(null);
     setPanelConfigAbierto(false);
     setEsAdminActivo(false);
@@ -1606,6 +1640,7 @@ export default function HomePage() {
         conectados: [etiquetaConectadoActual],
       };
 
+      setAvisoSala("");
       setNombreNuevaSala("");
       setContrasenaNuevaSala("");
       setPestana("juegos");
@@ -1659,6 +1694,7 @@ export default function HomePage() {
         nombreUsuarioActual
       );
 
+      setAvisoSala("");
       setNombreUnirseSala("");
       setContrasenaUnirseSala("");
       setPestana("juegos");
@@ -1680,11 +1716,20 @@ export default function HomePage() {
   async function manejarCrearJuego(e: React.FormEvent) {
     e.preventDefault();
     if (!salaActiva || !nuevoTitulo.trim()) return;
+    setAvisoSala("");
 
     const tituloLimpio = nuevoTitulo.trim();
     const generoLimpio = nuevoGenero.trim() || "General";
-    const imagenLimpia = nuevaImagenUrl.trim();
+    const imagenCruda = nuevaImagenUrl.trim();
+    const imagenLimpia = normalizarUrlSegura(imagenCruda);
     const placeIdLimpio = placeIdConsulta.trim();
+
+    if (imagenCruda && !imagenLimpia) {
+      setAvisoSala(
+        "La URL de portada debe empezar con https:// o quedar vacía."
+      );
+      return;
+    }
 
     setCreandoJuego(true);
     try {
@@ -1724,6 +1769,7 @@ export default function HomePage() {
       setMostrarFormJuego(false);
     } catch (error) {
       console.error("Error al crear juego:", error);
+      setAvisoSala("No se pudo guardar el juego en la sala.");
     } finally {
       setCreandoJuego(false);
     }
@@ -1731,6 +1777,17 @@ export default function HomePage() {
 
   async function guardarCambiosJuego(item: JuegoRoblox) {
     if (!salaActiva) return;
+    setAvisoSala("");
+
+    const draftImagenCruda = (
+      imagenesEdicionDraft[item.id] ?? item.imagenUrl
+    ).trim();
+    const draftImagen = normalizarUrlSegura(draftImagenCruda);
+    if (draftImagenCruda && !draftImagen) {
+      setAvisoSala("La URL de portada editada debe empezar con https://.");
+      return;
+    }
+
     setGuardandoId(item.id);
     try {
       const puntajeElegido =
@@ -1741,7 +1798,6 @@ export default function HomePage() {
         opinionMiaDraft[item.id] ??
         item.calificaciones[nombreUsuarioActual]?.opinion ??
         "";
-      const draftImagen = imagenesEdicionDraft[item.id] ?? item.imagenUrl;
       const draftGenero = generosEdicionDraft[item.id] ?? item.genero;
 
       const siguienteCalificaciones: Record<string, CalificacionJugador> = {
@@ -1762,11 +1818,12 @@ export default function HomePage() {
 
       await updateDoc(doc(db, "juegos_roblox", item.id), {
         genero: draftGenero.trim(),
-        imagenUrl: draftImagen.trim(),
+        imagenUrl: draftImagen,
         calificaciones: siguienteCalificaciones,
       });
     } catch (error) {
       console.error("Error al guardar cambios del juego:", error);
+      setAvisoSala("No se pudieron guardar los cambios del juego.");
     } finally {
       setGuardandoId(null);
     }
@@ -1774,17 +1831,20 @@ export default function HomePage() {
 
   async function alternarPendiente(item: JuegoRoblox) {
     if (!salaActiva) return;
+    setAvisoSala("");
     try {
       await updateDoc(doc(db, "juegos_roblox", item.id), {
         pendiente: !item.pendiente,
       });
     } catch (error) {
       console.error("Error al cambiar estado pendiente:", error);
+      setAvisoSala("No se pudo mover el juego de estado.");
     }
   }
 
   async function eliminarJuego(id: string) {
     if (!salaActiva) return;
+    setAvisoSala("");
     try {
       await deleteDoc(doc(db, "juegos_roblox", id));
       if (juegoSeleccionadoId === id) {
@@ -1792,11 +1852,13 @@ export default function HomePage() {
       }
     } catch (error) {
       console.error("Error al eliminar juego:", error);
+      setAvisoSala("No se pudo eliminar el juego.");
     }
   }
 
   async function expulsarJugadorDeSala(etiquetaRaw: string) {
     if (!salaActiva || !esAdminActivo) return;
+    setAvisoSala("");
     try {
       const salaRef = doc(db, "salas_gaming", salaActiva.id);
       await runTransaction(db, async (transaction) => {
@@ -1810,6 +1872,7 @@ export default function HomePage() {
       });
     } catch (error) {
       console.error("Error al quitar jugador de la sala:", error);
+      setAvisoSala("No se pudo quitar al jugador de la sala.");
     }
   }
 
@@ -1824,7 +1887,7 @@ export default function HomePage() {
   );
 
   const juegosConImagen = useMemo(
-    () => juegos.filter((j) => Boolean(j.imagenUrl)),
+    () => juegos.filter((j) => Boolean(normalizarUrlSegura(j.imagenUrl))),
     [juegos]
   );
 
@@ -2816,6 +2879,7 @@ export default function HomePage() {
                           type="button"
                           onClick={() => {
                             if (puedeGestionarSala) {
+                              setAvisoSala("");
                               setPestana("juegos");
                               setSalaActiva(sala);
                             } else {
@@ -2977,7 +3041,10 @@ export default function HomePage() {
 
               <button
                 type="button"
-                onClick={() => setSalaActiva(null)}
+                onClick={() => {
+                  setAvisoSala("");
+                  setSalaActiva(null);
+                }}
                 className={`rounded-xl border px-3 py-2 text-xs font-semibold ${superficieSub}`}
               >
                 Cambiar de sala
@@ -3029,6 +3096,19 @@ export default function HomePage() {
             })}
           </nav>
         </header>
+
+        {avisoSala && (
+          <div className="rounded-2xl border border-rose-500/40 bg-rose-500/10 text-rose-500 px-4 py-3 text-xs sm:text-sm font-semibold flex items-center justify-between gap-3">
+            <span>{avisoSala}</span>
+            <button
+              type="button"
+              onClick={() => setAvisoSala("")}
+              className="text-xs font-extrabold underline shrink-0"
+            >
+              Cerrar
+            </button>
+          </div>
+        )}
 
         {pestana !== "estadisticas" && (
           <div
@@ -3226,7 +3306,7 @@ export default function HomePage() {
                     type="text"
                     value={nuevaImagenUrl}
                     onChange={(e) => setNuevaImagenUrl(e.target.value)}
-                    placeholder="Se completa o pegá URL"
+                    placeholder="https://... o se completa sola"
                     className={`w-full rounded-xl px-3 py-2 border text-sm focus:outline-none ${
                       esOscuro
                         ? "bg-slate-800 border-slate-700 text-white"
@@ -3362,6 +3442,7 @@ export default function HomePage() {
                   (c) => c.puntaje > 0 || c.opinion.trim().length > 0
                 );
                 const seleccionado = juegoSeleccionadoId === item.id;
+                const imagenTarjeta = normalizarUrlSegura(item.imagenUrl);
 
                 return (
                   <article
@@ -3391,9 +3472,9 @@ export default function HomePage() {
                     }`}
                   >
                     <div className="relative h-44 w-full bg-slate-800/30 overflow-hidden">
-                      {item.imagenUrl ? (
+                      {imagenTarjeta ? (
                         <img
-                          src={item.imagenUrl}
+                          src={imagenTarjeta}
                           alt={item.titulo}
                           className="w-full h-full object-cover"
                         />
@@ -3487,9 +3568,9 @@ export default function HomePage() {
                   </button>
                 </div>
 
-                {juegoDetalleActivo.imagenUrl && (
+                {normalizarUrlSegura(juegoDetalleActivo.imagenUrl) && (
                   <img
-                    src={juegoDetalleActivo.imagenUrl}
+                    src={normalizarUrlSegura(juegoDetalleActivo.imagenUrl)}
                     alt={juegoDetalleActivo.titulo}
                     className="w-full h-44 object-cover rounded-2xl"
                   />
@@ -3628,6 +3709,7 @@ export default function HomePage() {
                             [juegoDetalleActivo.id]: e.target.value,
                           }))
                         }
+                        placeholder="https://..."
                         className={`w-full rounded-xl border px-2.5 py-1.5 text-xs ${
                           esOscuro
                             ? "bg-slate-900 border-slate-700 text-white"
