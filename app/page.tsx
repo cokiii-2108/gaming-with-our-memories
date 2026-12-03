@@ -1793,6 +1793,24 @@ export default function HomePage() {
     }
   }
 
+  async function expulsarJugadorDeSala(etiquetaRaw: string) {
+    if (!salaActiva || !esAdminActivo) return;
+    try {
+      const salaRef = doc(db, "salas_gaming", salaActiva.id);
+      await runTransaction(db, async (transaction) => {
+        const snap = await transaction.get(salaRef);
+        if (!snap.exists()) return;
+        const actuales = Array.isArray(snap.data().conectados)
+          ? snap.data().conectados.map((u: unknown) => String(u))
+          : [];
+        const actualizados = actuales.filter((u) => u !== etiquetaRaw);
+        transaction.update(salaRef, { conectados: actualizados });
+      });
+    } catch (error) {
+      console.error("Error al quitar jugador de la sala:", error);
+    }
+  }
+
   const juegosJugados = useMemo(
     () => juegos.filter((j) => !j.pendiente),
     [juegos]
@@ -2911,6 +2929,16 @@ export default function HomePage() {
                     >
                       <span>{jugador.simbolo}</span>
                       <span>{jugador.apodo}</span>
+                      {esAdminActivo && !jugador.esYo && (
+                        <button
+                          type="button"
+                          onClick={() => expulsarJugadorDeSala(jugador.raw)}
+                          title={`Quitar a ${jugador.apodo} de la sala`}
+                          className="ml-0.5 rounded-full px-1 text-[10px] font-extrabold opacity-75 hover:opacity-100 hover:bg-black/15"
+                        >
+                          ✕
+                        </button>
+                      )}
                     </span>
                   );
                 })}
