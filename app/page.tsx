@@ -39,6 +39,7 @@ type PestanaActiva =
   | "pendientes"
   | "galeria";
 type FiltroRapido = "todos" | "favoritos" | "falta_puntuar";
+type CriterioOrden = "reciente" | "mayor_puntaje" | "menor_puntaje" | "alfabetico";
 type IconoJugadorId = "estrella" | "corazon" | "joystick" | "rayo";
 type ColorAcentoId = "azul" | "verde" | "celeste" | "violeta" | "rosa";
 type ModoTema = "oscuro" | "claro";
@@ -67,12 +68,21 @@ interface CalificacionJugador {
   opinion: string;
 }
 
+interface EventoSala {
+  id: string;
+  actor: string;
+  simbolo: string;
+  texto: string;
+  hora: string;
+}
+
 interface SalaGaming {
   id: string;
   nombre: string;
   contrasena: string;
   creadaPor: string;
   conectados: string[];
+  actividadReciente: EventoSala[];
 }
 
 interface JuegoRoblox {
@@ -231,6 +241,28 @@ function normalizarPreferencias(raw: unknown): PreferenciasVisuales {
     tema: normalizarTema(obj.tema),
     tamanoFuente: normalizarTamanoFuente(obj.tamanoFuente),
   };
+}
+
+function normalizarActividad(raw: unknown): EventoSala[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((ev): ev is Record<string, unknown> => Boolean(ev && typeof ev === "object"))
+    .slice(0, 12)
+    .map((ev, idx) => ({
+      id: String(ev.id ?? `ev-${idx}`),
+      actor: String(ev.actor ?? "Jugador"),
+      simbolo: String(ev.simbolo ?? "★"),
+      texto: String(ev.texto ?? ""),
+      hora: String(ev.hora ?? ""),
+    }))
+    .filter((ev) => ev.texto.length > 0);
+}
+
+function obtenerHoraActual(): string {
+  return new Date().toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 function obtenerSimboloIcono(icono: IconoJugadorId): string {
@@ -583,14 +615,16 @@ export default function HomePage() {
   const [uniendoSala, setUniendoSala] = useState<boolean>(false);
   const [errorUnirseSala, setErrorUnirseSala] = useState<string>("");
 
-  // Pestaña, búsqueda, filtros y juegos de la sala
+  // Pestaña, búsqueda, filtros, ordenamiento y juegos de la sala
   const [pestana, setPestana] = useState<PestanaActiva>("juegos");
   const [busqueda, setBusqueda] = useState<string>("");
   const [filtroRapido, setFiltroRapido] = useState<FiltroRapido>("todos");
+  const [ordenActual, setOrdenActual] = useState<CriterioOrden>("reciente");
   const [mostrarFormJuego, setMostrarFormJuego] = useState<boolean>(false);
   const [juegoSeleccionadoId, setJuegoSeleccionadoId] = useState<string | null>(
     null
   );
+  const [mensajeSorteo, setMensajeSorteo] = useState<string>("");
 
   const [juegos, setJuegos] = useState<JuegoRoblox[]>([]);
   const [cargandoLista, setCargandoLista] = useState<boolean>(false);
@@ -774,6 +808,42 @@ export default function HomePage() {
     );
     return () => unsubscribe();
   }, [tieneUsuarioSeleccionado]);
+
+  async function registrarActividadSala(salaId: string, texto: string) {
+    const nuevoEvento: EventoSala = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      actor: nombreUsuarioActual,
+      simbolo: simboloUsuarioActual,
+      texto,
+      hora: obtenerHoraActual(),
+    };
+
+    setSalaActiva((prev) =>
+      prev && prev.id === salaId
+        ? {
+            ...prev,
+            actividadReciente: [nuevoEvento, ...prev.actividadReciente].slice(
+              0,
+              12
+            ),
+          }
+        : prev
+    );
+
+    try {
+      const salaRef = doc(db, "salas_gaming", salaId);
+      await runTransaction(db, async (transaction) => {
+        const snap = await transaction.get(salaRef);
+        if (!snap.exists()) return;
+        const prevEventos = normalizarActividad(snap.data().actividadReciente);
+        transaction.update(salaRef, {
+          actividadReciente: [nuevoEvento, ...prevEventos].slice(0, 12),
+        });
+      });
+    } catch (err) {
+      console.error("No se pudo registrar actividad en la sala:", err);
+    }
+  }
 
   async function consultarPortadaPorPlaceId(placeId: string): Promise<string> {
     const limpio = placeId.trim();
@@ -1040,6 +1110,7 @@ export default function HomePage() {
             conectados: Array.isArray(parsed.conectados)
               ? parsed.conectados.map((u: unknown) => String(u))
               : [],
+            actividadReciente: normalizarActividad(parsed.actividadReciente),
           });
         }
       }
@@ -1211,6 +1282,7 @@ export default function HomePage() {
           conectados: Array.isArray(data.conectados)
             ? data.conectados.map((u: unknown) => String(u))
             : [],
+          actividadReciente: normalizarActividad(data.actividadReciente),
         };
       });
       setSalasGuardadas(lista);
@@ -1254,6 +1326,7 @@ export default function HomePage() {
               conectados: Array.isArray(data.conectados)
                 ? data.conectados.map((u: unknown) => String(u))
                 : prev.conectados,
+              actividadReciente: normalizarActividad(data.actividadReciente),
             }
           : null
       );
@@ -1526,6 +1599,7 @@ export default function HomePage() {
   async function manejarSalirAlInicio() {
     setErrorAuth("");
     setAvisoSala("");
+    setMensajeSorteo("");
     setSalaActiva(null);
     setPanelConfigAbierto(false);
     setEsAdminActivo(false);
@@ -1624,11 +1698,20 @@ export default function HomePage() {
         return;
       }
 
+      const eventoInicial: EventoSala = {
+        id: `${Date.now()}-init`,
+        actor: nombreUsuarioActual,
+        simbolo: simboloUsuarioActual,
+        texto: `creó la sala "${nombreLimpio}"`,
+        hora: obtenerHoraActual(),
+      };
+
       const docRef = await addDoc(collection(db, "salas_gaming"), {
         nombre: nombreLimpio,
         contrasena: claveFinal,
         creadaPor: etiquetaConectadoActual,
         conectados: [etiquetaConectadoActual],
+        actividadReciente: [eventoInicial],
         creadoEn: serverTimestamp(),
       });
 
@@ -1638,9 +1721,11 @@ export default function HomePage() {
         contrasena: claveFinal,
         creadaPor: etiquetaConectadoActual,
         conectados: [etiquetaConectadoActual],
+        actividadReciente: [eventoInicial],
       };
 
       setAvisoSala("");
+      setMensajeSorteo("");
       setNombreNuevaSala("");
       setContrasenaNuevaSala("");
       setPestana("juegos");
@@ -1695,6 +1780,7 @@ export default function HomePage() {
       );
 
       setAvisoSala("");
+      setMensajeSorteo("");
       setNombreUnirseSala("");
       setContrasenaUnirseSala("");
       setPestana("juegos");
@@ -1704,6 +1790,7 @@ export default function HomePage() {
         contrasena: claveGuardada,
         creadaPor: String(dataSala.creadaPor ?? ""),
         conectados: conectadosUnicos,
+        actividadReciente: normalizarActividad(dataSala.actividadReciente),
       });
     } catch (error) {
       console.error("Error al unirse a la sala:", error);
@@ -1757,6 +1844,13 @@ export default function HomePage() {
         calificaciones: {},
         creadoEn: serverTimestamp(),
       });
+
+      await registrarActividadSala(
+        salaActiva.id,
+        nuevoEsPendiente
+          ? `sumó "${tituloLimpio}" a pendientes`
+          : `agregó "${tituloLimpio}" al catálogo`
+      );
 
       setNuevoTitulo("");
       setNuevoGenero("");
@@ -1821,6 +1915,13 @@ export default function HomePage() {
         imagenUrl: draftImagen,
         calificaciones: siguienteCalificaciones,
       });
+
+      await registrarActividadSala(
+        salaActiva.id,
+        puntajeElegido > 0
+          ? `puntuó "${item.titulo}" con ★ ${puntajeElegido}`
+          : `actualizó "${item.titulo}"`
+      );
     } catch (error) {
       console.error("Error al guardar cambios del juego:", error);
       setAvisoSala("No se pudieron guardar los cambios del juego.");
@@ -1832,10 +1933,17 @@ export default function HomePage() {
   async function alternarPendiente(item: JuegoRoblox) {
     if (!salaActiva) return;
     setAvisoSala("");
+    const siguientePendiente = !item.pendiente;
     try {
       await updateDoc(doc(db, "juegos_roblox", item.id), {
-        pendiente: !item.pendiente,
+        pendiente: siguientePendiente,
       });
+      await registrarActividadSala(
+        salaActiva.id,
+        siguientePendiente
+          ? `movió "${item.titulo}" a pendientes`
+          : `marcó "${item.titulo}" como jugado`
+      );
     } catch (error) {
       console.error("Error al cambiar estado pendiente:", error);
       setAvisoSala("No se pudo mover el juego de estado.");
@@ -1845,10 +1953,17 @@ export default function HomePage() {
   async function eliminarJuego(id: string) {
     if (!salaActiva) return;
     setAvisoSala("");
+    const objetivo = juegos.find((j) => j.id === id);
     try {
       await deleteDoc(doc(db, "juegos_roblox", id));
       if (juegoSeleccionadoId === id) {
         setJuegoSeleccionadoId(null);
+      }
+      if (objetivo) {
+        await registrarActividadSala(
+          salaActiva.id,
+          `eliminó "${objetivo.titulo}"`
+        );
       }
     } catch (error) {
       console.error("Error al eliminar juego:", error);
@@ -1859,6 +1974,7 @@ export default function HomePage() {
   async function expulsarJugadorDeSala(etiquetaRaw: string) {
     if (!salaActiva || !esAdminActivo) return;
     setAvisoSala("");
+    const quitado = parsearEtiquetaConectado(etiquetaRaw);
     try {
       const salaRef = doc(db, "salas_gaming", salaActiva.id);
       await runTransaction(db, async (transaction) => {
@@ -1870,10 +1986,40 @@ export default function HomePage() {
         const actualizados = actuales.filter((u: string) => u !== etiquetaRaw);
         transaction.update(salaRef, { conectados: actualizados });
       });
+      await registrarActividadSala(
+        salaActiva.id,
+        `quitó a ${quitado.apodo} de la sala`
+      );
     } catch (error) {
       console.error("Error al quitar jugador de la sala:", error);
       setAvisoSala("No se pudo quitar al jugador de la sala.");
     }
+  }
+
+  function sortearJuegoParaHoy() {
+    setAvisoSala("");
+    const candidatos =
+      juegosPendientes.length > 0 ? juegosPendientes : juegosJugados;
+
+    if (candidatos.length === 0) {
+      setMensajeSorteo(
+        "Agregá algún juego a Pendientes o al Catálogo para hacer el sorteo."
+      );
+      return;
+    }
+
+    const elegido =
+      candidatos[Math.floor(Math.random() * candidatos.length)];
+
+    setPestana(elegido.pendiente ? "pendientes" : "juegos");
+    setBusqueda("");
+    setFiltroRapido("todos");
+    setJuegoSeleccionadoId(elegido.id);
+    setMensajeSorteo(
+      `Sorteo de hoy: tocó "${elegido.titulo}"${
+        elegido.pendiente ? " (desde Pendientes)" : ""
+      }.`
+    );
   }
 
   const juegosJugados = useMemo(
@@ -1999,7 +2145,39 @@ export default function HomePage() {
       });
     }
 
-    return base;
+    const criterioEfectivo: CriterioOrden =
+      pestana === "ranking" && ordenActual === "reciente"
+        ? "mayor_puntaje"
+        : ordenActual;
+
+    const ordenada = [...base];
+    if (criterioEfectivo === "alfabetico") {
+      ordenada.sort((a, b) =>
+        a.titulo.localeCompare(b.titulo, "es", { sensitivity: "base" })
+      );
+    } else if (criterioEfectivo === "mayor_puntaje") {
+      ordenada.sort((a, b) => {
+        const pa = calcularPromedioGrupal(a.calificaciones);
+        const pb = calcularPromedioGrupal(b.calificaciones);
+        if (pa === null && pb === null) return 0;
+        if (pa === null) return 1;
+        if (pb === null) return -1;
+        return pb - pa;
+      });
+    } else if (criterioEfectivo === "menor_puntaje") {
+      ordenada.sort((a, b) => {
+        const pa = calcularPromedioGrupal(a.calificaciones);
+        const pb = calcularPromedioGrupal(b.calificaciones);
+        if (pa === null && pb === null) return 0;
+        if (pa === null) return 1;
+        if (pb === null) return -1;
+        return pa - pb;
+      });
+    } else {
+      ordenada.sort((a, b) => b.creadoEnMs - a.creadoEnMs);
+    }
+
+    return ordenada;
   }, [
     pestana,
     juegosPendientes,
@@ -2008,6 +2186,7 @@ export default function HomePage() {
     juegosJugados,
     busqueda,
     filtroRapido,
+    ordenActual,
     nombreUsuarioActual,
   ]);
 
@@ -2880,6 +3059,7 @@ export default function HomePage() {
                           onClick={() => {
                             if (puedeGestionarSala) {
                               setAvisoSala("");
+                              setMensajeSorteo("");
                               setPestana("juegos");
                               setSalaActiva(sala);
                             } else {
@@ -3014,6 +3194,18 @@ export default function HomePage() {
             <div className="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
+                onClick={sortearJuegoParaHoy}
+                className={`rounded-full border px-3.5 py-2 text-xs sm:text-sm font-bold transition-all ${
+                  esOscuro
+                    ? acentoActual.pillOscuro
+                    : acentoActual.pillClaro
+                }`}
+              >
+                🎲 ¿A qué jugamos hoy?
+              </button>
+
+              <button
+                type="button"
                 onClick={() => {
                   setPestana("juegos");
                   setMostrarFormJuego(true);
@@ -3043,6 +3235,7 @@ export default function HomePage() {
                 type="button"
                 onClick={() => {
                   setAvisoSala("");
+                  setMensajeSorteo("");
                   setSalaActiva(null);
                 }}
                 className={`rounded-xl border px-3 py-2 text-xs font-semibold ${superficieSub}`}
@@ -3096,6 +3289,23 @@ export default function HomePage() {
             })}
           </nav>
         </header>
+
+        {mensajeSorteo && (
+          <div
+            className={`rounded-2xl border px-4 py-3 text-xs sm:text-sm font-bold flex items-center justify-between gap-3 ${
+              esOscuro ? acentoActual.pillOscuro : acentoActual.pillClaro
+            }`}
+          >
+            <span>🎲 {mensajeSorteo}</span>
+            <button
+              type="button"
+              onClick={() => setMensajeSorteo("")}
+              className="text-xs font-extrabold underline shrink-0"
+            >
+              Cerrar
+            </button>
+          </div>
+        )}
 
         {avisoSala && (
           <div className="rounded-2xl border border-rose-500/40 bg-rose-500/10 text-rose-500 px-4 py-3 text-xs sm:text-sm font-semibold flex items-center justify-between gap-3">
@@ -3160,6 +3370,22 @@ export default function HomePage() {
               >
                 Sin mi voto
               </button>
+
+              <select
+                value={ordenActual}
+                onChange={(e) => setOrdenActual(e.target.value as CriterioOrden)}
+                aria-label="Ordenar juegos"
+                className={`rounded-xl border px-3 py-1.5 text-xs font-bold focus:outline-none ${
+                  esOscuro
+                    ? "bg-slate-800 border-slate-700 text-white"
+                    : "bg-slate-50 border-slate-200 text-slate-800"
+                }`}
+              >
+                <option value="reciente">Orden: Más recientes</option>
+                <option value="mayor_puntaje">Orden: Mayor puntaje</option>
+                <option value="menor_puntaje">Orden: Menor puntaje</option>
+                <option value="alfabetico">Orden: A – Z</option>
+              </select>
             </div>
           </div>
         )}
@@ -3755,6 +3981,46 @@ export default function HomePage() {
             )}
           </div>
         )}
+
+        {/* Actividad reciente de la sala */}
+        <section
+          className={`rounded-3xl border shadow-xs p-4 sm:p-5 space-y-3 ${superficieCard}`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xs font-extrabold uppercase tracking-wider opacity-75">
+              Actividad reciente de la sala
+            </h2>
+            <span className="text-[11px] opacity-60">
+              Últimos {salaActiva.actividadReciente.length} movimientos
+            </span>
+          </div>
+
+          {salaActiva.actividadReciente.length === 0 ? (
+            <p className="text-xs opacity-65">
+              Todavía no hay movimientos registrados en esta sala.
+            </p>
+          ) : (
+            <ul className="space-y-1.5">
+              {salaActiva.actividadReciente.map((ev) => (
+                <li
+                  key={ev.id}
+                  className={`rounded-2xl border px-3.5 py-2 text-xs flex items-center justify-between gap-3 ${superficieSub}`}
+                >
+                  <span className="truncate">
+                    <span>{ev.simbolo}</span>{" "}
+                    <strong className="font-bold">{ev.actor}</strong>{" "}
+                    <span className="opacity-90">{ev.texto}</span>
+                  </span>
+                  {ev.hora && (
+                    <span className="text-[11px] font-mono opacity-60 shrink-0">
+                      {ev.hora}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
     </main>
   );
