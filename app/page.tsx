@@ -1805,7 +1805,7 @@ export default function HomePage() {
         const actuales = Array.isArray(snap.data().conectados)
           ? snap.data().conectados.map((u: unknown) => String(u))
           : [];
-        const actualizados = actuales.filter((u) => u !== etiquetaRaw);
+        const actualizados = actuales.filter((u: string) => u !== etiquetaRaw);
         transaction.update(salaRef, { conectados: actualizados });
       });
     } catch (error) {
