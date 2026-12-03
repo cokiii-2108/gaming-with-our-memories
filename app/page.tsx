@@ -1,0 +1,3647 @@
+"use client";
+
+import { useState, useEffect, useMemo, useRef } from "react";
+import { db, auth } from "@/lib/firebase";
+import {
+  collection,
+  addDoc,
+  getDocs,
+  getDoc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  doc,
+  query,
+  where,
+  onSnapshot,
+  runTransaction,
+  serverTimestamp,
+} from "firebase/firestore";
+import {
+  GoogleAuthProvider,
+  signInWithPopup,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged,
+  User,
+} from "firebase/auth";
+import {
+  CATALOGO_ROBLOX_100,
+  JuegoCatalogoRoblox,
+} from "@/data/catalogoRoblox100";
+
+type IntegranteDemo = "Usuario 1" | "Usuario 2";
+type PestanaActiva =
+  | "juegos"
+  | "ranking"
+  | "estadisticas"
+  | "pendientes"
+  | "galeria";
+type FiltroRapido = "todos" | "favoritos" | "falta_puntuar";
+type IconoJugadorId = "estrella" | "corazon" | "joystick" | "rayo";
+type ColorAcentoId = "azul" | "verde" | "celeste" | "violeta" | "rosa";
+type ModoTema = "oscuro" | "claro";
+type TamanoFuente = "pequena" | "normal" | "grande";
+
+interface PreferenciasVisuales {
+  colorPrincipal: ColorAcentoId;
+  tema: ModoTema;
+  tamanoFuente: TamanoFuente;
+}
+
+interface PerfilJugador {
+  emailKey: string;
+  apodo: string;
+  avatarUrl: string;
+  icono: IconoJugadorId;
+  colorIdentificativo: ColorAcentoId;
+  preferencias: PreferenciasVisuales;
+}
+
+interface CalificacionJugador {
+  jugador: string;
+  simbolo: string;
+  color: ColorAcentoId;
+  puntaje: number;
+  opinion: string;
+}
+
+interface SalaGaming {
+  id: string;
+  nombre: string;
+  contrasena: string;
+  creadaPor: string;
+  conectados: string[];
+}
+
+interface JuegoRoblox {
+  id: string;
+  salaId: string;
+  titulo: string;
+  genero: string;
+  imagenUrl: string;
+  pendiente: boolean;
+  calificaciones: Record<string, CalificacionJugador>;
+  creadoEnMs: number;
+}
+
+const CLAVE_ADMIN = "47987706.qb";
+const STORAGE_ADMIN_KEY = "gwom_admin_activo_v1";
+const STORAGE_DEMO_USER_KEY = "gwom_demo_user_v1";
+const STORAGE_SALA_ACTIVA_KEY = "gwom_sala_activa_v1";
+const STORAGE_PERFIL_EMAIL_PREFIX = "gwom_perfil_email_v2_";
+
+const PREFS_POR_DEFECTO: PreferenciasVisuales = {
+  colorPrincipal: "violeta",
+  tema: "claro",
+  tamanoFuente: "normal",
+};
+
+const ICONOS_JUGADOR: Array<{
+  id: IconoJugadorId;
+  simbolo: string;
+  etiqueta: string;
+}> = [
+  { id: "estrella", simbolo: "★", etiqueta: "Estrella" },
+  { id: "corazon", simbolo: "♥", etiqueta: "Corazón" },
+  { id: "joystick", simbolo: "🎮", etiqueta: "Joystick" },
+  { id: "rayo", simbolo: "⚡", etiqueta: "Rayo" },
+];
+
+const COLORES_ACENTO: Record<
+  ColorAcentoId,
+  {
+    etiqueta: string;
+    swatch: string;
+    botonPrimario: string;
+    textoAcentoClaro: string;
+    textoAcentoOscuro: string;
+    pillClaro: string;
+    pillOscuro: string;
+    bordeActivo: string;
+  }
+> = {
+  azul: {
+    etiqueta: "Azul",
+    swatch: "bg-blue-600",
+    botonPrimario:
+      "bg-gradient-to-r from-blue-600 to-indigo-600 hover:brightness-105 text-white",
+    textoAcentoClaro: "text-blue-700",
+    textoAcentoOscuro: "text-blue-400",
+    pillClaro: "bg-blue-50 border-blue-200 text-blue-700",
+    pillOscuro: "bg-blue-950/70 border-blue-700/60 text-blue-300",
+    bordeActivo: "border-blue-500 ring-2 ring-blue-500/30",
+  },
+  verde: {
+    etiqueta: "Verde",
+    swatch: "bg-emerald-500",
+    botonPrimario:
+      "bg-gradient-to-r from-emerald-600 to-teal-500 hover:brightness-105 text-white",
+    textoAcentoClaro: "text-emerald-700",
+    textoAcentoOscuro: "text-emerald-400",
+    pillClaro: "bg-emerald-50 border-emerald-200 text-emerald-700",
+    pillOscuro: "bg-emerald-950/70 border-emerald-700/60 text-emerald-300",
+    bordeActivo: "border-emerald-500 ring-2 ring-emerald-500/30",
+  },
+  celeste: {
+    etiqueta: "Celeste",
+    swatch: "bg-sky-500",
+    botonPrimario:
+      "bg-gradient-to-r from-sky-500 to-cyan-500 hover:brightness-105 text-white",
+    textoAcentoClaro: "text-sky-700",
+    textoAcentoOscuro: "text-sky-300",
+    pillClaro: "bg-sky-50 border-sky-200 text-sky-700",
+    pillOscuro: "bg-sky-950/70 border-sky-700/60 text-sky-300",
+    bordeActivo: "border-sky-500 ring-2 ring-sky-500/30",
+  },
+  violeta: {
+    etiqueta: "Violeta",
+    swatch: "bg-purple-600",
+    botonPrimario:
+      "bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:brightness-105 text-white",
+    textoAcentoClaro: "text-purple-700",
+    textoAcentoOscuro: "text-purple-300",
+    pillClaro: "bg-purple-50 border-purple-200 text-purple-700",
+    pillOscuro: "bg-purple-950/70 border-purple-700/60 text-purple-300",
+    bordeActivo: "border-purple-500 ring-2 ring-purple-500/30",
+  },
+  rosa: {
+    etiqueta: "Rosa",
+    swatch: "bg-pink-500",
+    botonPrimario:
+      "bg-gradient-to-r from-pink-500 to-rose-500 hover:brightness-105 text-white",
+    textoAcentoClaro: "text-pink-600",
+    textoAcentoOscuro: "text-pink-400",
+    pillClaro: "bg-pink-50 border-pink-200 text-pink-700",
+    pillOscuro: "bg-pink-950/70 border-pink-700/60 text-pink-300",
+    bordeActivo: "border-pink-500 ring-2 ring-pink-500/30",
+  },
+};
+
+function normalizarEmail(email?: string | null): string {
+  return (email ?? "").trim().toLowerCase();
+}
+
+function idSeguroDocumento(emailKey: string): string {
+  return encodeURIComponent(emailKey);
+}
+
+function normalizarColor(valor: unknown): ColorAcentoId {
+  if (
+    valor === "azul" ||
+    valor === "verde" ||
+    valor === "celeste" ||
+    valor === "violeta" ||
+    valor === "rosa"
+  ) {
+    return valor;
+  }
+  return "violeta";
+}
+
+function normalizarIcono(valor: unknown): IconoJugadorId {
+  if (
+    valor === "estrella" ||
+    valor === "corazon" ||
+    valor === "joystick" ||
+    valor === "rayo"
+  ) {
+    return valor;
+  }
+  return "estrella";
+}
+
+function normalizarTema(valor: unknown): ModoTema {
+  return valor === "oscuro" ? "oscuro" : "claro";
+}
+
+function normalizarTamanoFuente(valor: unknown): TamanoFuente {
+  if (valor === "pequena" || valor === "normal" || valor === "grande") {
+    return valor;
+  }
+  return "normal";
+}
+
+function normalizarPreferencias(raw: unknown): PreferenciasVisuales {
+  if (!raw || typeof raw !== "object") return { ...PREFS_POR_DEFECTO };
+  const obj = raw as Record<string, unknown>;
+  return {
+    colorPrincipal: normalizarColor(obj.colorPrincipal),
+    tema: normalizarTema(obj.tema),
+    tamanoFuente: normalizarTamanoFuente(obj.tamanoFuente),
+  };
+}
+
+function obtenerSimboloIcono(icono: IconoJugadorId): string {
+  return ICONOS_JUGADOR.find((i) => i.id === icono)?.simbolo ?? "★";
+}
+
+function obtenerIniciales(nombre: string): string {
+  const partes = nombre.trim().split(/\s+/).filter(Boolean);
+  if (partes.length === 0) return "GW";
+  if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+  return `${partes[0][0] ?? ""}${partes[1][0] ?? ""}`.toUpperCase();
+}
+
+function formatearEtiquetaConectado(
+  perfil: Pick<
+    PerfilJugador,
+    "apodo" | "icono" | "colorIdentificativo" | "emailKey"
+  >
+): string {
+  const simbolo = obtenerSimboloIcono(perfil.icono);
+  const apodoLimpio = perfil.apodo.trim() || "Jugador";
+  const emailTag = perfil.emailKey ? ` <${perfil.emailKey}>` : "";
+  return `${simbolo} ${apodoLimpio} [${perfil.colorIdentificativo}]${emailTag}`;
+}
+
+function parsearEtiquetaConectado(raw: string): {
+  simbolo: string;
+  apodo: string;
+  color: ColorAcentoId;
+  emailKey: string;
+} {
+  const matchEmail = raw.match(/<([^>\s]+@[^>]+)>/i);
+  const emailKey = matchEmail ? normalizarEmail(matchEmail[1]) : "";
+  const sinEmail = raw.replace(/<[^>]+>/g, "").trim();
+
+  const matchColor = sinEmail.match(
+    /\[(azul|verde|celeste|violeta|rosa)\]\s*$/i
+  );
+  const color: ColorAcentoId = matchColor
+    ? normalizarColor(matchColor[1].toLowerCase())
+    : "violeta";
+  const sinColor = sinEmail
+    .replace(/\s*\[(azul|verde|celeste|violeta|rosa)\]\s*$/i, "")
+    .trim();
+
+  const partes = sinColor.split(" ");
+  const posibleSimbolo = partes[0] ?? "";
+  const esSimboloConocido =
+    ["★", "♥", "🎮", "⚡", "🛡️"].includes(posibleSimbolo) ||
+    posibleSimbolo.length <= 2;
+
+  if (esSimboloConocido && partes.length > 1) {
+    return {
+      simbolo: posibleSimbolo,
+      apodo: partes.slice(1).join(" ").trim() || "Jugador",
+      color,
+      emailKey,
+    };
+  }
+
+  return {
+    simbolo: "★",
+    apodo: sinColor || "Jugador",
+    color,
+    emailKey,
+  };
+}
+
+function sincronizarListaConectados(
+  conectadosActuales: string[],
+  nuevaEtiqueta: string,
+  emailKey: string,
+  apodoActual: string
+): string[] {
+  const apodoLower = apodoActual.trim().toLowerCase();
+  const filtrados = conectadosActuales.filter((raw) => {
+    const parsed = parsearEtiquetaConectado(raw);
+    if (emailKey && parsed.emailKey) {
+      return parsed.emailKey !== emailKey;
+    }
+    return parsed.apodo.trim().toLowerCase() !== apodoLower;
+  });
+  return [...filtrados, nuevaEtiqueta];
+}
+
+function calcularPromedioGrupal(
+  calificaciones: Record<string, CalificacionJugador>
+): number | null {
+  const puntajes = Object.values(calificaciones)
+    .map((c) => c.puntaje)
+    .filter((p): p is number => typeof p === "number" && !Number.isNaN(p) && p > 0);
+  if (puntajes.length === 0) return null;
+  const suma = puntajes.reduce((acc, n) => acc + n, 0);
+  return Number((suma / puntajes.length).toFixed(1));
+}
+
+function generarContrasenaAleatoria(longitud = 8): string {
+  const caracteres = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+  let resultado = "";
+  for (let i = 0; i < longitud; i++) {
+    const indice = Math.floor(Math.random() * caracteres.length);
+    resultado += caracteres[indice];
+  }
+  return resultado;
+}
+
+function AvatarJugador({
+  nombre,
+  avatarUrl,
+  simbolo,
+  color,
+  oscuro,
+  tamano = "sm",
+}: {
+  nombre: string;
+  avatarUrl?: string;
+  simbolo: string;
+  color: ColorAcentoId;
+  oscuro: boolean;
+  tamano?: "sm" | "md" | "lg";
+}) {
+  const dim =
+    tamano === "lg"
+      ? "w-14 h-14 text-base"
+      : tamano === "md"
+        ? "w-9 h-9 text-xs"
+        : "w-7 h-7 text-[11px]";
+
+  const estilosColor = COLORES_ACENTO[color];
+
+  if (avatarUrl && avatarUrl.trim()) {
+    return (
+      <img
+        src={avatarUrl.trim()}
+        alt={nombre}
+        className={`${dim} rounded-full object-cover border-2 ${
+          oscuro ? "border-slate-700" : "border-white shadow-2xs"
+        } shrink-0`}
+      />
+    );
+  }
+
+  return (
+    <div
+      title={`${simbolo} ${nombre}`}
+      className={`${dim} rounded-full flex items-center justify-center font-extrabold border shrink-0 ${
+        oscuro ? estilosColor.pillOscuro : estilosColor.pillClaro
+      }`}
+    >
+      <span>{obtenerIniciales(nombre)}</span>
+    </div>
+  );
+}
+
+function SelectorEstrellas({
+  valor,
+  onChange,
+  deshabilitado = false,
+}: {
+  valor: number;
+  onChange: (nuevoValor: number) => void;
+  deshabilitado?: boolean;
+}) {
+  const [hoverValor, setHoverValor] = useState<number | null>(null);
+  const activoVisual = hoverValor !== null ? hoverValor : valor;
+
+  return (
+    <div className="flex items-center gap-0.5">
+      {[1, 2, 3, 4, 5].map((estrella) => {
+        const llena = estrella <= activoVisual;
+        return (
+          <button
+            key={estrella}
+            type="button"
+            disabled={deshabilitado}
+            onMouseEnter={() => !deshabilitado && setHoverValor(estrella)}
+            onMouseLeave={() => setHoverValor(null)}
+            onClick={() => onChange(estrella === valor ? 0 : estrella)}
+            title={`${estrella} ${estrella === 1 ? "estrella" : "estrellas"}`}
+            className={`text-xl leading-none transition-transform ${
+              deshabilitado
+                ? "cursor-default opacity-80"
+                : "hover:scale-110 cursor-pointer"
+            } ${llena ? "text-amber-400" : "text-slate-300"}`}
+          >
+            ★
+          </button>
+        );
+      })}
+      <span className="ml-1.5 text-xs font-semibold opacity-75">
+        {valor > 0 ? `${valor}/5` : "—"}
+      </span>
+    </div>
+  );
+}
+
+function extraerCalificacionesDesdeDoc(
+  data: Record<string, unknown>
+): Record<string, CalificacionJugador> {
+  const resultado: Record<string, CalificacionJugador> = {};
+
+  if (data.calificaciones && typeof data.calificaciones === "object") {
+    const rawMap = data.calificaciones as Record<string, unknown>;
+    for (const [clave, val] of Object.entries(rawMap)) {
+      if (val && typeof val === "object") {
+        const obj = val as Record<string, unknown>;
+        const nombreJugador = String(obj.jugador ?? clave).trim() || "Jugador";
+        const puntajeNum =
+          typeof obj.puntaje === "number" && obj.puntaje > 0 ? obj.puntaje : 0;
+        resultado[nombreJugador] = {
+          jugador: nombreJugador,
+          simbolo: String(obj.simbolo ?? "★"),
+          color: normalizarColor(obj.color),
+          puntaje: puntajeNum,
+          opinion: String(obj.opinion ?? ""),
+        };
+      }
+    }
+  }
+
+  if (
+    typeof data.puntajeUno === "number" &&
+    data.puntajeUno > 0 &&
+    !resultado["Usuario 1"]
+  ) {
+    resultado["Usuario 1"] = {
+      jugador: "Usuario 1",
+      simbolo: "♥",
+      color: "rosa",
+      puntaje: data.puntajeUno,
+      opinion: String(data.opinionUno ?? ""),
+    };
+  }
+
+  if (
+    typeof data.puntajeDos === "number" &&
+    data.puntajeDos > 0 &&
+    !resultado["Usuario 2"]
+  ) {
+    resultado["Usuario 2"] = {
+      jugador: "Usuario 2",
+      simbolo: "★",
+      color: "azul",
+      puntaje: data.puntajeDos,
+      opinion: String(data.opinionDos ?? ""),
+    };
+  }
+
+  return resultado;
+}
+
+export default function HomePage() {
+  const formAgregarRef = useRef<HTMLFormElement | null>(null);
+  const tituloInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Sesión / acceso inicial
+  const [usuarioGoogle, setUsuarioGoogle] = useState<User | null>(null);
+  const [authListo, setAuthListo] = useState<boolean>(false);
+  const [modoDemoActivo, setModoDemoActivo] = useState<boolean>(false);
+  const [integranteActivo, setIntegranteActivo] =
+    useState<IntegranteDemo>("Usuario 1");
+  const [errorAuth, setErrorAuth] = useState<string>("");
+  const [iniciandoGoogle, setIniciandoGoogle] = useState<boolean>(false);
+
+  // Inicio y registro con correo y contraseña
+  const [modoAuthCorreo, setModoAuthCorreo] = useState<"login" | "registro">(
+    "login"
+  );
+  const [emailCorreo, setEmailCorreo] = useState<string>("");
+  const [passwordCorreo, setPasswordCorreo] = useState<string>("");
+  const [apodoRegistroCorreo, setApodoRegistroCorreo] = useState<string>("");
+  const [enviandoCorreo, setEnviandoCorreo] = useState<boolean>(false);
+
+  // Estado exclusivo de Administrador
+  const [esAdminActivo, setEsAdminActivo] = useState<boolean>(false);
+  const [mostrarInputAdmin, setMostrarInputAdmin] = useState<boolean>(false);
+  const [claveAdminIngresada, setClaveAdminIngresada] = useState<string>("");
+  const [verClaveAdmin, setVerClaveAdmin] = useState<boolean>(false);
+
+  // Perfil y preferencias visuales independientes por cuenta
+  const [perfilActual, setPerfilActual] = useState<PerfilJugador | null>(null);
+  const [prefsDemo, setPrefsDemo] = useState<
+    Record<IntegranteDemo, PreferenciasVisuales>
+  >({
+    "Usuario 1": {
+      colorPrincipal: "rosa",
+      tema: "claro",
+      tamanoFuente: "normal",
+    },
+    "Usuario 2": {
+      colorPrincipal: "azul",
+      tema: "oscuro",
+      tamanoFuente: "normal",
+    },
+  });
+  const [prefsAdmin, setPrefsAdmin] = useState<PreferenciasVisuales>({
+    colorPrincipal: "azul",
+    tema: "oscuro",
+    tamanoFuente: "normal",
+  });
+
+  const [panelConfigAbierto, setPanelConfigAbierto] = useState<boolean>(false);
+  const [apodoDraft, setApodoDraft] = useState<string>("");
+  const [avatarUrlDraft, setAvatarUrlDraft] = useState<string>("");
+  const [iconoDraft, setIconoDraft] = useState<IconoJugadorId>("estrella");
+  const [colorIdentDraft, setColorIdentDraft] =
+    useState<ColorAcentoId>("violeta");
+  const [colorPrincipalDraft, setColorPrincipalDraft] =
+    useState<ColorAcentoId>("violeta");
+  const [temaDraft, setTemaDraft] = useState<ModoTema>("claro");
+  const [tamanoFuenteDraft, setTamanoFuenteDraft] =
+    useState<TamanoFuente>("normal");
+  const [errorPerfil, setErrorPerfil] = useState<string>("");
+  const [mensajeGuardadoConfig, setMensajeGuardadoConfig] = useState<string>("");
+  const [guardandoPerfil, setGuardandoPerfil] = useState<boolean>(false);
+
+  // Estado de sala activa, salas guardadas y eliminación
+  const [salaActiva, setSalaActiva] = useState<SalaGaming | null>(null);
+  const [salasGuardadas, setSalasGuardadas] = useState<SalaGaming[]>([]);
+  const [cargandoSalas, setCargandoSalas] = useState<boolean>(false);
+  const [eliminandoSalaId, setEliminandoSalaId] = useState<string | null>(null);
+  const [confirmarEliminarSalaId, setConfirmarEliminarSalaId] = useState<
+    string | null
+  >(null);
+
+  const [nombreNuevaSala, setNombreNuevaSala] = useState<string>("");
+  const [contrasenaNuevaSala, setContrasenaNuevaSala] = useState<string>("");
+  const [creandoSala, setCreandoSala] = useState<boolean>(false);
+  const [errorCrearSala, setErrorCrearSala] = useState<string>("");
+
+  const [nombreUnirseSala, setNombreUnirseSala] = useState<string>("");
+  const [contrasenaUnirseSala, setContrasenaUnirseSala] = useState<string>("");
+  const [uniendoSala, setUniendoSala] = useState<boolean>(false);
+  const [errorUnirseSala, setErrorUnirseSala] = useState<string>("");
+
+  // Pestaña, búsqueda, filtros y juegos de la sala
+  const [pestana, setPestana] = useState<PestanaActiva>("juegos");
+  const [busqueda, setBusqueda] = useState<string>("");
+  const [filtroRapido, setFiltroRapido] = useState<FiltroRapido>("todos");
+  const [mostrarFormJuego, setMostrarFormJuego] = useState<boolean>(false);
+  const [juegoSeleccionadoId, setJuegoSeleccionadoId] = useState<string | null>(
+    null
+  );
+
+  const [juegos, setJuegos] = useState<JuegoRoblox[]>([]);
+  const [cargandoLista, setCargandoLista] = useState<boolean>(false);
+  const [refrescandoManual, setRefrescandoManual] = useState<boolean>(false);
+
+  // Catálogo combinado (100 base + juegos agregados al catálogo en Firestore)
+  const [juegosCatalogoExtra, setJuegosCatalogoExtra] = useState<
+    JuegoCatalogoRoblox[]
+  >([]);
+  const [busquedaCatalogo, setBusquedaCatalogo] = useState<string>("");
+  const [placeIdConsulta, setPlaceIdConsulta] = useState<string>("");
+  const [buscandoPortada, setBuscandoPortada] = useState<boolean>(false);
+  const [estadoPortada, setEstadoPortada] = useState<string>("");
+  const [guardarEnCatalogo, setGuardarEnCatalogo] = useState<boolean>(false);
+
+  // Formulario para agregar nuevo juego dentro de la sala
+  const [nuevoTitulo, setNuevoTitulo] = useState("");
+  const [nuevoGenero, setNuevoGenero] = useState("");
+  const [nuevaImagenUrl, setNuevaImagenUrl] = useState("");
+  const [nuevoEsPendiente, setNuevoEsPendiente] = useState(false);
+  const [creandoJuego, setCreandoJuego] = useState(false);
+
+  // Borradores grupales por juego para el usuario actual
+  const [puntajeMioDraft, setPuntajeMioDraft] = useState<Record<string, number>>(
+    {}
+  );
+  const [opinionMiaDraft, setOpinionMiaDraft] = useState<Record<string, string>>(
+    {}
+  );
+  const [imagenesEdicionDraft, setImagenesEdicionDraft] = useState<
+    Record<string, string>
+  >({});
+  const [generosEdicionDraft, setGenerosEdicionDraft] = useState<
+    Record<string, string>
+  >({});
+  const [guardandoId, setGuardandoId] = useState<string | null>(null);
+
+  const emailKeyActual = normalizarEmail(usuarioGoogle?.email);
+  const tieneUsuarioSeleccionado =
+    Boolean(usuarioGoogle) || modoDemoActivo || esAdminActivo;
+
+  const preferenciasActivas: PreferenciasVisuales = useMemo(() => {
+    if (esAdminActivo) {
+      return prefsAdmin;
+    }
+    if (usuarioGoogle && perfilActual) {
+      return perfilActual.preferencias;
+    }
+    return prefsDemo[integranteActivo] ?? PREFS_POR_DEFECTO;
+  }, [
+    esAdminActivo,
+    prefsAdmin,
+    usuarioGoogle,
+    perfilActual,
+    prefsDemo,
+    integranteActivo,
+  ]);
+
+  const esOscuro = preferenciasActivas.tema === "oscuro";
+  const acentoActual = COLORES_ACENTO[preferenciasActivas.colorPrincipal];
+
+  const claseTamanoBase =
+    preferenciasActivas.tamanoFuente === "pequena"
+      ? "text-[13px]"
+      : preferenciasActivas.tamanoFuente === "grande"
+        ? "text-[16px]"
+        : "text-[15px]";
+
+  const nombreUsuarioActual = esAdminActivo
+    ? "Administrador"
+    : perfilActual?.apodo ||
+      (usuarioGoogle
+        ? usuarioGoogle.displayName?.trim() ||
+          usuarioGoogle.email?.split("@")[0]?.trim() ||
+          "Jugador"
+        : integranteActivo);
+
+  const avatarUsuarioActual = esAdminActivo
+    ? ""
+    : perfilActual?.avatarUrl ||
+      (usuarioGoogle ? usuarioGoogle.photoURL ?? "" : "");
+
+  const simboloUsuarioActual = esAdminActivo
+    ? "🛡️"
+    : perfilActual
+      ? obtenerSimboloIcono(perfilActual.icono)
+      : modoDemoActivo && integranteActivo === "Usuario 1"
+        ? "♥"
+        : "★";
+
+  const colorIdentUsuarioActual: ColorAcentoId = esAdminActivo
+    ? "azul"
+    : perfilActual
+      ? perfilActual.colorIdentificativo
+      : modoDemoActivo && integranteActivo === "Usuario 1"
+        ? "rosa"
+        : "azul";
+
+  const etiquetaConectadoActual = useMemo(() => {
+    if (esAdminActivo) {
+      return "🛡️ Administrador [azul]";
+    }
+    return formatearEtiquetaConectado({
+      emailKey: emailKeyActual,
+      apodo: nombreUsuarioActual,
+      icono: perfilActual?.icono ?? "estrella",
+      colorIdentificativo: colorIdentUsuarioActual,
+    });
+  }, [
+    esAdminActivo,
+    emailKeyActual,
+    nombreUsuarioActual,
+    perfilActual?.icono,
+    colorIdentUsuarioActual,
+  ]);
+
+  const catalogoCompleto = useMemo(() => {
+    const mapaTitulos = new Set<string>();
+    const combinados: JuegoCatalogoRoblox[] = [];
+
+    for (const extra of juegosCatalogoExtra) {
+      const clave = extra.titulo.trim().toLowerCase();
+      if (clave && !mapaTitulos.has(clave)) {
+        mapaTitulos.add(clave);
+        combinados.push(extra);
+      }
+    }
+
+    for (const base of CATALOGO_ROBLOX_100) {
+      const clave = base.titulo.trim().toLowerCase();
+      if (!mapaTitulos.has(clave)) {
+        mapaTitulos.add(clave);
+        combinados.push(base);
+      }
+    }
+
+    return combinados;
+  }, [juegosCatalogoExtra]);
+
+  const sugerenciasCatalogo = useMemo(() => {
+    const q = busquedaCatalogo.trim().toLowerCase();
+    if (!q) return catalogoCompleto.slice(0, 8);
+    return catalogoCompleto
+      .filter(
+        (j) =>
+          j.titulo.toLowerCase().includes(q) ||
+          j.categoria.toLowerCase().includes(q) ||
+          j.placeId.includes(q)
+      )
+      .slice(0, 8);
+  }, [busquedaCatalogo, catalogoCompleto]);
+
+  useEffect(() => {
+    if (!tieneUsuarioSeleccionado) return;
+    const unsubscribe = onSnapshot(
+      collection(db, "catalogo_juegos_extra"),
+      (snapshot) => {
+        const extras: JuegoCatalogoRoblox[] = snapshot.docs.map((d) => {
+          const data = d.data();
+          const placeId = String(data.placeId ?? "").trim();
+          const imagenGuardada = String(data.imagenUrl ?? "").trim();
+          return {
+            id: d.id,
+            titulo: String(data.titulo ?? "").trim(),
+            categoria: String(data.categoria ?? "").trim() || "General",
+            placeId,
+            universeId: String(data.universeId ?? "").trim(),
+            imagenOficialApi: imagenGuardada,
+            verificado: Boolean(placeId || imagenGuardada),
+            estadoVerificacion: "Agregado al catálogo",
+          };
+        });
+        setJuegosCatalogoExtra(extras);
+      },
+      (err) => {
+        console.error("Error leyendo catálogo extra:", err);
+      }
+    );
+    return () => unsubscribe();
+  }, [tieneUsuarioSeleccionado]);
+
+  async function consultarPortadaPorPlaceId(placeId: string): Promise<string> {
+    const limpio = placeId.trim();
+    if (!/^\d+$/.test(limpio)) return "";
+    try {
+      const resp = await fetch(
+        `/api/roblox-thumbnail?placeId=${encodeURIComponent(limpio)}`
+      );
+      if (!resp.ok) return "";
+      const data = await resp.json();
+      return typeof data?.imageUrl === "string" ? data.imageUrl : "";
+    } catch {
+      return "";
+    }
+  }
+
+  async function seleccionarJuegoDelCatalogo(juego: JuegoCatalogoRoblox) {
+    setNuevoTitulo(juego.titulo);
+    setNuevoGenero(juego.categoria);
+    setPlaceIdConsulta(juego.placeId);
+    setEstadoPortada("");
+
+    if (juego.placeId) {
+      setBuscandoPortada(true);
+      const urlOficial = await consultarPortadaPorPlaceId(juego.placeId);
+      setBuscandoPortada(false);
+      if (urlOficial) {
+        setNuevaImagenUrl(urlOficial);
+        setEstadoPortada("Portada oficial cargada automáticamente.");
+        return;
+      }
+    }
+
+    if (juego.imagenOficialApi) {
+      setNuevaImagenUrl(juego.imagenOficialApi);
+      setEstadoPortada("Portada del catálogo cargada.");
+      return;
+    }
+
+    setNuevaImagenUrl("");
+    setEstadoPortada(
+      juego.verificado
+        ? "No se pudo cargar la portada ahora; podés pegar una URL."
+        : "Este juego aún no tiene Place ID verificado: ingresá un Place ID o URL."
+    );
+  }
+
+  async function manejarBuscarPortadaManual() {
+    setEstadoPortada("");
+    const limpio = placeIdConsulta.trim();
+    if (!/^\d+$/.test(limpio)) {
+      setEstadoPortada("Ingresá un ID numérico de experiencia (Place ID).");
+      return;
+    }
+    setBuscandoPortada(true);
+    const urlOficial = await consultarPortadaPorPlaceId(limpio);
+    setBuscandoPortada(false);
+    if (urlOficial) {
+      setNuevaImagenUrl(urlOficial);
+      setEstadoPortada("Portada oficial encontrada.");
+    } else {
+      setEstadoPortada("No se encontró portada para ese Place ID.");
+    }
+  }
+
+  async function sincronizarConectadoEnSalaTransaccion(
+    salaId: string,
+    etiqueta: string,
+    emailKey: string,
+    apodo: string
+  ): Promise<string[]> {
+    const salaRef = doc(db, "salas_gaming", salaId);
+    return await runTransaction(db, async (transaction) => {
+      const snap = await transaction.get(salaRef);
+      if (!snap.exists()) return [etiqueta];
+      const actuales = Array.isArray(snap.data().conectados)
+        ? snap.data().conectados.map((u: unknown) => String(u))
+        : [];
+      const actualizada = sincronizarListaConectados(
+        actuales,
+        etiqueta,
+        emailKey,
+        apodo
+      );
+      transaction.update(salaRef, { conectados: actualizada });
+      return actualizada;
+    });
+  }
+
+  function abrirPanelConfiguracion() {
+    if (esAdminActivo) {
+      setApodoDraft("Administrador");
+      setAvatarUrlDraft("");
+      setIconoDraft("estrella");
+      setColorIdentDraft("azul");
+      setColorPrincipalDraft(prefsAdmin.colorPrincipal);
+      setTemaDraft(prefsAdmin.tema);
+      setTamanoFuenteDraft(prefsAdmin.tamanoFuente);
+    } else if (perfilActual) {
+      setApodoDraft(perfilActual.apodo);
+      setAvatarUrlDraft(perfilActual.avatarUrl);
+      setIconoDraft(perfilActual.icono);
+      setColorIdentDraft(perfilActual.colorIdentificativo);
+      setColorPrincipalDraft(perfilActual.preferencias.colorPrincipal);
+      setTemaDraft(perfilActual.preferencias.tema);
+      setTamanoFuenteDraft(perfilActual.preferencias.tamanoFuente);
+    } else if (usuarioGoogle) {
+      setApodoDraft(
+        usuarioGoogle.displayName?.trim() ||
+          usuarioGoogle.email?.split("@")[0]?.trim() ||
+          "Jugador"
+      );
+      setAvatarUrlDraft(usuarioGoogle.photoURL ?? "");
+      setIconoDraft("estrella");
+      setColorIdentDraft("violeta");
+      setColorPrincipalDraft(preferenciasActivas.colorPrincipal);
+      setTemaDraft(preferenciasActivas.tema);
+      setTamanoFuenteDraft(preferenciasActivas.tamanoFuente);
+    } else {
+      const actualDemo = prefsDemo[integranteActivo] ?? PREFS_POR_DEFECTO;
+      setApodoDraft(integranteActivo);
+      setAvatarUrlDraft("");
+      setIconoDraft(integranteActivo === "Usuario 1" ? "corazon" : "estrella");
+      setColorIdentDraft(integranteActivo === "Usuario 1" ? "rosa" : "azul");
+      setColorPrincipalDraft(actualDemo.colorPrincipal);
+      setTemaDraft(actualDemo.tema);
+      setTamanoFuenteDraft(actualDemo.tamanoFuente);
+    }
+    setErrorPerfil("");
+    setMensajeGuardadoConfig("");
+    setPanelConfigAbierto(true);
+  }
+
+  async function cargarOCrearPerfilUnicoPorGmail(user: User) {
+    const emailKey = normalizarEmail(user.email);
+    const apodoInicial =
+      user.displayName?.trim() ||
+      (emailKey ? emailKey.split("@")[0] : "") ||
+      "Jugador";
+    const fotoInicial = user.photoURL ?? "";
+
+    if (emailKey) {
+      try {
+        const refPerfil = doc(db, "perfiles_gmail", idSeguroDocumento(emailKey));
+        const snap = await getDoc(refPerfil);
+        if (snap.exists()) {
+          const data = snap.data();
+          const perfilExistente: PerfilJugador = {
+            emailKey,
+            apodo: String(data.apodo ?? apodoInicial).trim() || apodoInicial,
+            avatarUrl: String(data.avatarUrl ?? fotoInicial),
+            icono: normalizarIcono(data.icono),
+            colorIdentificativo: normalizarColor(
+              data.colorIdentificativo ?? data.color
+            ),
+            preferencias: normalizarPreferencias(data.preferencias),
+          };
+          setPerfilActual(perfilExistente);
+          try {
+            window.localStorage.setItem(
+              `${STORAGE_PERFIL_EMAIL_PREFIX}${emailKey}`,
+              JSON.stringify(perfilExistente)
+            );
+          } catch {
+            // ignorar
+          }
+          return;
+        }
+      } catch (err) {
+        console.error("Error leyendo perfil por email en Firestore:", err);
+      }
+
+      try {
+        const localRaw = window.localStorage.getItem(
+          `${STORAGE_PERFIL_EMAIL_PREFIX}${emailKey}`
+        );
+        if (localRaw) {
+          const parsed = JSON.parse(localRaw) as Partial<PerfilJugador>;
+          const perfilLocal: PerfilJugador = {
+            emailKey,
+            apodo: String(parsed.apodo ?? apodoInicial).trim() || apodoInicial,
+            avatarUrl: String(parsed.avatarUrl ?? fotoInicial),
+            icono: normalizarIcono(parsed.icono),
+            colorIdentificativo: normalizarColor(
+              parsed.colorIdentificativo ?? parsed.color
+            ),
+            preferencias: normalizarPreferencias(parsed.preferencias),
+          };
+          setPerfilActual(perfilLocal);
+          return;
+        }
+      } catch {
+        // ignorar
+      }
+    }
+
+    const perfilNuevo: PerfilJugador = {
+      emailKey,
+      apodo: apodoInicial.slice(0, 24),
+      avatarUrl: fotoInicial,
+      icono: "estrella",
+      colorIdentificativo: "violeta",
+      preferencias: { ...PREFS_POR_DEFECTO },
+    };
+
+    setPerfilActual(perfilNuevo);
+
+    if (emailKey) {
+      try {
+        window.localStorage.setItem(
+          `${STORAGE_PERFIL_EMAIL_PREFIX}${emailKey}`,
+          JSON.stringify(perfilNuevo)
+        );
+      } catch {
+        // ignorar
+      }
+      setDoc(
+        doc(db, "perfiles_gmail", idSeguroDocumento(emailKey)),
+        {
+          email: emailKey,
+          apodo: perfilNuevo.apodo,
+          avatarUrl: perfilNuevo.avatarUrl,
+          icono: perfilNuevo.icono,
+          colorIdentificativo: perfilNuevo.colorIdentificativo,
+          preferencias: perfilNuevo.preferencias,
+          actualizadoEn: serverTimestamp(),
+        },
+        { merge: true }
+      ).catch((err) =>
+        console.error("No se pudo guardar perfil inicial en Firestore:", err)
+      );
+    }
+  }
+
+  useEffect(() => {
+    try {
+      const adminGuardado = window.sessionStorage.getItem(STORAGE_ADMIN_KEY);
+      if (adminGuardado === "true") {
+        setEsAdminActivo(true);
+      }
+
+      const demoGuardado = window.sessionStorage.getItem(STORAGE_DEMO_USER_KEY);
+      if (demoGuardado === "Usuario 1" || demoGuardado === "Usuario 2") {
+        setModoDemoActivo(true);
+        setIntegranteActivo(demoGuardado);
+      }
+
+      const salaGuardadaRaw = window.sessionStorage.getItem(
+        STORAGE_SALA_ACTIVA_KEY
+      );
+      if (salaGuardadaRaw) {
+        const parsed = JSON.parse(salaGuardadaRaw) as SalaGaming;
+        if (parsed && parsed.id && parsed.nombre) {
+          setSalaActiva({
+            id: parsed.id,
+            nombre: parsed.nombre,
+            contrasena: parsed.contrasena ?? "",
+            creadaPor: parsed.creadaPor ?? "",
+            conectados: Array.isArray(parsed.conectados)
+              ? parsed.conectados
+              : [],
+          });
+        }
+      }
+    } catch (error) {
+      console.error("Error al restaurar sesión:", error);
+    }
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setUsuarioGoogle(user);
+      setAuthListo(true);
+
+      if (user) {
+        cargarOCrearPerfilUnicoPorGmail(user);
+      } else {
+        setPerfilActual(null);
+      }
+    });
+    return () => unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    try {
+      if (esAdminActivo) {
+        window.sessionStorage.setItem(STORAGE_ADMIN_KEY, "true");
+      } else {
+        window.sessionStorage.removeItem(STORAGE_ADMIN_KEY);
+      }
+    } catch {
+      // ignorar
+    }
+  }, [esAdminActivo]);
+
+  useEffect(() => {
+    try {
+      if (modoDemoActivo) {
+        window.sessionStorage.setItem(STORAGE_DEMO_USER_KEY, integranteActivo);
+      } else {
+        window.sessionStorage.removeItem(STORAGE_DEMO_USER_KEY);
+      }
+    } catch {
+      // ignorar
+    }
+  }, [modoDemoActivo, integranteActivo]);
+
+  useEffect(() => {
+    try {
+      if (salaActiva) {
+        window.sessionStorage.setItem(
+          STORAGE_SALA_ACTIVA_KEY,
+          JSON.stringify(salaActiva)
+        );
+      } else {
+        window.sessionStorage.removeItem(STORAGE_SALA_ACTIVA_KEY);
+      }
+    } catch {
+      // ignorar
+    }
+  }, [salaActiva]);
+
+  async function manejarGuardarConfiguracion(e: React.FormEvent) {
+    e.preventDefault();
+    setErrorPerfil("");
+    setMensajeGuardadoConfig("");
+
+    const apodoLimpio = apodoDraft.trim();
+    if (!apodoLimpio) {
+      setErrorPerfil("Escribí un apodo para tu perfil.");
+      return;
+    }
+
+    setGuardandoPerfil(true);
+    try {
+      const nuevasPrefs: PreferenciasVisuales = {
+        colorPrincipal: colorPrincipalDraft,
+        tema: temaDraft,
+        tamanoFuente: tamanoFuenteDraft,
+      };
+
+      if (esAdminActivo) {
+        setPrefsAdmin(nuevasPrefs);
+      } else if (usuarioGoogle) {
+        const perfilEditado: PerfilJugador = {
+          emailKey: emailKeyActual,
+          apodo: apodoLimpio.slice(0, 24),
+          avatarUrl: avatarUrlDraft.trim(),
+          icono: iconoDraft,
+          colorIdentificativo: colorIdentDraft,
+          preferencias: nuevasPrefs,
+        };
+
+        setPerfilActual(perfilEditado);
+
+        if (emailKeyActual) {
+          try {
+            window.localStorage.setItem(
+              `${STORAGE_PERFIL_EMAIL_PREFIX}${emailKeyActual}`,
+              JSON.stringify(perfilEditado)
+            );
+          } catch {
+            // ignorar
+          }
+
+          await setDoc(
+            doc(db, "perfiles_gmail", idSeguroDocumento(emailKeyActual)),
+            {
+              email: emailKeyActual,
+              apodo: perfilEditado.apodo,
+              avatarUrl: perfilEditado.avatarUrl,
+              icono: perfilEditado.icono,
+              colorIdentificativo: perfilEditado.colorIdentificativo,
+              preferencias: perfilEditado.preferencias,
+              actualizadoEn: serverTimestamp(),
+            },
+            { merge: true }
+          );
+        }
+
+        if (salaActiva) {
+          const etiquetaActualizada = formatearEtiquetaConectado(perfilEditado);
+          await sincronizarConectadoEnSalaTransaccion(
+            salaActiva.id,
+            etiquetaActualizada,
+            emailKeyActual,
+            perfilEditado.apodo
+          );
+        }
+      } else {
+        setPrefsDemo((prev) => ({
+          ...prev,
+          [integranteActivo]: nuevasPrefs,
+        }));
+      }
+
+      setMensajeGuardadoConfig("Preferencias guardadas para tu cuenta.");
+      setTimeout(() => {
+        setPanelConfigAbierto(false);
+        setMensajeGuardadoConfig("");
+      }, 550);
+    } catch (err) {
+      console.error("Error al guardar configuración:", err);
+      setErrorPerfil("No se pudieron guardar los cambios.");
+    } finally {
+      setGuardandoPerfil(false);
+    }
+  }
+
+  async function cargarSalasDisponibles() {
+    setCargandoSalas(true);
+    try {
+      const snapshot = await getDocs(collection(db, "salas_gaming"));
+      const lista: SalaGaming[] = snapshot.docs.map((documento) => {
+        const data = documento.data();
+        return {
+          id: documento.id,
+          nombre: String(data.nombre ?? ""),
+          contrasena: String(data.contrasena ?? ""),
+          creadaPor: String(data.creadaPor ?? ""),
+          conectados: Array.isArray(data.conectados)
+            ? data.conectados.map((u) => String(u))
+            : [],
+        };
+      });
+      setSalasGuardadas(lista);
+    } catch (error) {
+      console.error("Error al cargar salas:", error);
+    } finally {
+      setCargandoSalas(false);
+    }
+  }
+
+  useEffect(() => {
+    if (tieneUsuarioSeleccionado && !salaActiva) {
+      cargarSalasDisponibles();
+    }
+  }, [tieneUsuarioSeleccionado, salaActiva]);
+
+  useEffect(() => {
+    if (!salaActiva || !tieneUsuarioSeleccionado) return;
+
+    const salaRef = doc(db, "salas_gaming", salaActiva.id);
+
+    sincronizarConectadoEnSalaTransaccion(
+      salaActiva.id,
+      etiquetaConectadoActual,
+      emailKeyActual,
+      nombreUsuarioActual
+    ).catch((err) =>
+      console.error("No se pudo sincronizar usuario conectado:", err)
+    );
+
+    const unsubSala = onSnapshot(salaRef, (snap) => {
+      if (!snap.exists()) return;
+      const data = snap.data();
+      setSalaActiva((prev) =>
+        prev
+          ? {
+              ...prev,
+              nombre: String(data.nombre ?? prev.nombre),
+              contrasena: String(data.contrasena ?? prev.contrasena),
+              creadaPor: String(data.creadaPor ?? prev.creadaPor),
+              conectados: Array.isArray(data.conectados)
+                ? data.conectados.map((u) => String(u))
+                : prev.conectados,
+            }
+          : null
+      );
+    });
+
+    return () => unsubSala();
+  }, [
+    salaActiva?.id,
+    tieneUsuarioSeleccionado,
+    etiquetaConectadoActual,
+    emailKeyActual,
+    nombreUsuarioActual,
+  ]);
+
+  function aplicarSnapshotJuegos(
+    docs: Array<{ id: string; data: () => Record<string, unknown> }>
+  ) {
+    const lista: JuegoRoblox[] = docs
+      .map((documento) => {
+        const data = documento.data();
+        const creadoEnObj = data.creadoEn as { toMillis?: () => number } | null;
+        const creadoEnMs =
+          creadoEnObj && typeof creadoEnObj.toMillis === "function"
+            ? creadoEnObj.toMillis()
+            : 0;
+
+        return {
+          id: documento.id,
+          salaId: String(data.salaId ?? ""),
+          titulo: String(data.titulo ?? ""),
+          genero: String(data.genero ?? ""),
+          imagenUrl: String(data.imagenUrl ?? ""),
+          pendiente: Boolean(data.pendiente ?? false),
+          calificaciones: extraerCalificacionesDesdeDoc(data),
+          creadoEnMs,
+        };
+      })
+      .sort((a, b) => b.creadoEnMs - a.creadoEnMs);
+
+    setJuegos(lista);
+
+    setPuntajeMioDraft((prev) => {
+      const next = { ...prev };
+      for (const item of lista) {
+        const actual = item.calificaciones[nombreUsuarioActual];
+        if (next[item.id] === undefined) {
+          next[item.id] = actual?.puntaje ?? 0;
+        }
+      }
+      return next;
+    });
+
+    setOpinionMiaDraft((prev) => {
+      const next = { ...prev };
+      for (const item of lista) {
+        const actual = item.calificaciones[nombreUsuarioActual];
+        if (next[item.id] === undefined) {
+          next[item.id] = actual?.opinion ?? "";
+        }
+      }
+      return next;
+    });
+
+    setImagenesEdicionDraft((prev) => {
+      const next = { ...prev };
+      for (const item of lista) {
+        if (next[item.id] === undefined) {
+          next[item.id] = item.imagenUrl;
+        }
+      }
+      return next;
+    });
+
+    setGenerosEdicionDraft((prev) => {
+      const next = { ...prev };
+      for (const item of lista) {
+        if (next[item.id] === undefined) {
+          next[item.id] = item.genero;
+        }
+      }
+      return next;
+    });
+  }
+
+  useEffect(() => {
+    if (!salaActiva) {
+      setJuegos([]);
+      return;
+    }
+
+    setCargandoLista(true);
+    const consulta = query(
+      collection(db, "juegos_roblox"),
+      where("salaId", "==", salaActiva.id)
+    );
+
+    const unsubscribe = onSnapshot(
+      consulta,
+      (snapshot) => {
+        aplicarSnapshotJuegos(snapshot.docs);
+        setCargandoLista(false);
+      },
+      (error) => {
+        console.error("Error al escuchar juegos de la sala:", error);
+        setCargandoLista(false);
+      }
+    );
+
+    return () => unsubscribe();
+  }, [salaActiva?.id]);
+
+  async function recargarJuegosManualmente() {
+    if (!salaActiva) return;
+    setRefrescandoManual(true);
+    try {
+      const consulta = query(
+        collection(db, "juegos_roblox"),
+        where("salaId", "==", salaActiva.id)
+      );
+      const snapshot = await getDocs(consulta);
+      aplicarSnapshotJuegos(snapshot.docs);
+    } catch (error) {
+      console.error("Error al recargar juegos:", error);
+    } finally {
+      setRefrescandoManual(false);
+    }
+  }
+
+  async function manejarContinuarConGoogle(forzarSelectorCuenta = false) {
+    setErrorAuth("");
+    setIniciandoGoogle(true);
+    try {
+      if (forzarSelectorCuenta && auth.currentUser) {
+        await signOut(auth);
+      }
+      const proveedor = new GoogleAuthProvider();
+      proveedor.setCustomParameters({ prompt: "select_account" });
+      const credencial = await signInWithPopup(auth, proveedor);
+      setEsAdminActivo(false);
+      setModoDemoActivo(false);
+      setSalaActiva(null);
+      await cargarOCrearPerfilUnicoPorGmail(credencial.user);
+    } catch (error) {
+      console.error("Error al iniciar sesión con Google:", error);
+      setErrorAuth(
+        "No se pudo completar el inicio con Google. Podés usar correo y contraseña o la demo abajo."
+      );
+    } finally {
+      setIniciandoGoogle(false);
+    }
+  }
+
+  async function manejarSubmitCorreo(e: React.FormEvent) {
+    e.preventDefault();
+    setErrorAuth("");
+
+    const correoLimpio = emailCorreo.trim().toLowerCase();
+    if (!correoLimpio || !passwordCorreo) {
+      setErrorAuth("Completá tu correo electrónico y contraseña.");
+      return;
+    }
+
+    setEnviandoCorreo(true);
+    try {
+      const credencial =
+        modoAuthCorreo === "registro"
+          ? await createUserWithEmailAndPassword(
+              auth,
+              correoLimpio,
+              passwordCorreo
+            )
+          : await signInWithEmailAndPassword(
+              auth,
+              correoLimpio,
+              passwordCorreo
+            );
+
+      setEsAdminActivo(false);
+      setModoDemoActivo(false);
+      setSalaActiva(null);
+      await cargarOCrearPerfilUnicoPorGmail(credencial.user);
+
+      const apodoCustom = apodoRegistroCorreo.trim().slice(0, 24);
+      if (modoAuthCorreo === "registro" && apodoCustom && credencial.user.email) {
+        const emailKey = normalizarEmail(credencial.user.email);
+        const perfilInicial: PerfilJugador = {
+          emailKey,
+          apodo: apodoCustom,
+          avatarUrl: credencial.user.photoURL ?? "",
+          icono: "estrella",
+          colorIdentificativo: "violeta",
+          preferencias: { ...PREFS_POR_DEFECTO },
+        };
+        setPerfilActual(perfilInicial);
+        try {
+          window.localStorage.setItem(
+            `${STORAGE_PERFIL_EMAIL_PREFIX}${emailKey}`,
+            JSON.stringify(perfilInicial)
+          );
+        } catch {
+          // ignorar
+        }
+        await setDoc(
+          doc(db, "perfiles_gmail", idSeguroDocumento(emailKey)),
+          {
+            email: emailKey,
+            apodo: perfilInicial.apodo,
+            avatarUrl: perfilInicial.avatarUrl,
+            icono: perfilInicial.icono,
+            colorIdentificativo: perfilInicial.colorIdentificativo,
+            preferencias: perfilInicial.preferencias,
+            actualizadoEn: serverTimestamp(),
+          },
+          { merge: true }
+        );
+      }
+
+      setPasswordCorreo("");
+      setApodoRegistroCorreo("");
+    } catch (error: unknown) {
+      const codigo =
+        error && typeof error === "object" && "code" in error
+          ? String((error as { code?: string }).code ?? "")
+          : "";
+      if (codigo === "auth/email-already-in-use") {
+        setErrorAuth(
+          "Ese correo ya está registrado. Cambiá a 'Iniciar sesión'."
+        );
+      } else if (codigo === "auth/weak-password") {
+        setErrorAuth("La contraseña debe tener al menos 6 caracteres.");
+      } else if (
+        codigo === "auth/invalid-credential" ||
+        codigo === "auth/user-not-found"
+      ) {
+        setErrorAuth("Correo o contraseña incorrectos, o cuenta no registrada.");
+      } else {
+        setErrorAuth("No se pudo autenticar con correo y contraseña.");
+      }
+    } finally {
+      setEnviandoCorreo(false);
+    }
+  }
+
+  function manejarIngresarAdmin(e: React.FormEvent) {
+    e.preventDefault();
+    setErrorAuth("");
+
+    if (claveAdminIngresada.trim() !== CLAVE_ADMIN) {
+      setErrorAuth("Contraseña de administrador incorrecta.");
+      return;
+    }
+
+    setEsAdminActivo(true);
+    setModoDemoActivo(false);
+    setSalaActiva(null);
+    setClaveAdminIngresada("");
+    setMostrarInputAdmin(false);
+    setVerClaveAdmin(false);
+
+    try {
+      window.sessionStorage.setItem(STORAGE_ADMIN_KEY, "true");
+    } catch {
+      // ignorar
+    }
+  }
+
+  async function manejarSalirAlInicio() {
+    setErrorAuth("");
+    setSalaActiva(null);
+    setPanelConfigAbierto(false);
+    setEsAdminActivo(false);
+    setMostrarInputAdmin(false);
+    setClaveAdminIngresada("");
+    setVerClaveAdmin(false);
+    if (usuarioGoogle) {
+      await signOut(auth);
+    }
+    setModoDemoActivo(false);
+    try {
+      window.sessionStorage.removeItem(STORAGE_ADMIN_KEY);
+      window.sessionStorage.removeItem(STORAGE_DEMO_USER_KEY);
+      window.sessionStorage.removeItem(STORAGE_SALA_ACTIVA_KEY);
+    } catch {
+      // ignorar
+    }
+  }
+
+  async function manejarEliminarSala(sala: SalaGaming) {
+    const creadorParsed = parsearEtiquetaConectado(sala.creadaPor || "Usuario");
+    const esPropietario =
+      esAdminActivo ||
+      (emailKeyActual
+        ? Boolean(creadorParsed.emailKey) &&
+          creadorParsed.emailKey === emailKeyActual
+        : creadorParsed.apodo.trim().toLowerCase() ===
+          nombreUsuarioActual.trim().toLowerCase());
+
+    if (!esPropietario) {
+      setErrorUnirseSala("Solo el propietario de la sala puede eliminarla.");
+      return;
+    }
+
+    setEliminandoSalaId(sala.id);
+    try {
+      const juegosSnap = await getDocs(
+        query(collection(db, "juegos_roblox"), where("salaId", "==", sala.id))
+      );
+      await Promise.all(
+        juegosSnap.docs.map((juegoDoc) =>
+          deleteDoc(doc(db, "juegos_roblox", juegoDoc.id))
+        )
+      );
+
+      await deleteDoc(doc(db, "salas_gaming", sala.id));
+
+      setSalasGuardadas((prev) => prev.filter((s) => s.id !== sala.id));
+      setConfirmarEliminarSalaId(null);
+
+      if (salaActiva?.id === sala.id) {
+        setSalaActiva(null);
+        try {
+          window.sessionStorage.removeItem(STORAGE_SALA_ACTIVA_KEY);
+        } catch {
+          // ignorar
+        }
+      }
+    } catch (error) {
+      console.error("Error al eliminar la sala:", error);
+      setErrorUnirseSala("No se pudo eliminar la sala.");
+    } finally {
+      setEliminandoSalaId(null);
+    }
+  }
+
+  async function manejarCrearSala(e: React.FormEvent) {
+    e.preventDefault();
+    setErrorCrearSala("");
+
+    const nombreLimpio = nombreNuevaSala.trim();
+    const claveFinal =
+      contrasenaNuevaSala.trim() || generarContrasenaAleatoria();
+
+    if (!nombreLimpio) {
+      setErrorCrearSala("Escribí un nombre para la sala.");
+      return;
+    }
+
+    if (claveFinal.length < 4) {
+      setErrorCrearSala("La contraseña debe tener al menos 4 caracteres.");
+      return;
+    }
+
+    setCreandoSala(true);
+    try {
+      const consultaExistente = query(
+        collection(db, "salas_gaming"),
+        where("nombre", "==", nombreLimpio)
+      );
+      const snapshotExistente = await getDocs(consultaExistente);
+      if (!snapshotExistente.empty) {
+        setErrorCrearSala(
+          "Ya existe una sala con ese nombre. Elegí otro nombre o unite desde la lista."
+        );
+        return;
+      }
+
+      const docRef = await addDoc(collection(db, "salas_gaming"), {
+        nombre: nombreLimpio,
+        contrasena: claveFinal,
+        creadaPor: etiquetaConectadoActual,
+        conectados: [etiquetaConectadoActual],
+        creadoEn: serverTimestamp(),
+      });
+
+      const nuevaSala: SalaGaming = {
+        id: docRef.id,
+        nombre: nombreLimpio,
+        contrasena: claveFinal,
+        creadaPor: etiquetaConectadoActual,
+        conectados: [etiquetaConectadoActual],
+      };
+
+      setNombreNuevaSala("");
+      setContrasenaNuevaSala("");
+      setPestana("juegos");
+      setSalaActiva(nuevaSala);
+    } catch (error) {
+      console.error("Error al crear la sala:", error);
+      setErrorCrearSala("No se pudo crear la sala en Firestore.");
+    } finally {
+      setCreandoSala(false);
+    }
+  }
+
+  async function manejarUnirseASala(e: React.FormEvent) {
+    e.preventDefault();
+    setErrorUnirseSala("");
+
+    const nombreBuscado = nombreUnirseSala.trim();
+    const claveIngresada = contrasenaUnirseSala.trim();
+
+    if (!nombreBuscado || !claveIngresada) {
+      setErrorUnirseSala("Completá el nombre de la sala y su contraseña.");
+      return;
+    }
+
+    setUniendoSala(true);
+    try {
+      const consulta = query(
+        collection(db, "salas_gaming"),
+        where("nombre", "==", nombreBuscado)
+      );
+      const snapshot = await getDocs(consulta);
+
+      if (snapshot.empty) {
+        setErrorUnirseSala("No se encontró ninguna sala con ese nombre.");
+        return;
+      }
+
+      const docSala = snapshot.docs[0];
+      const dataSala = docSala.data();
+      const claveGuardada = String(dataSala.contrasena ?? "");
+
+      if (claveGuardada !== claveIngresada && !esAdminActivo) {
+        setErrorUnirseSala("La contraseña de la sala es incorrecta.");
+        return;
+      }
+
+      const conectadosUnicos = await sincronizarConectadoEnSalaTransaccion(
+        docSala.id,
+        etiquetaConectadoActual,
+        emailKeyActual,
+        nombreUsuarioActual
+      );
+
+      setNombreUnirseSala("");
+      setContrasenaUnirseSala("");
+      setPestana("juegos");
+      setSalaActiva({
+        id: docSala.id,
+        nombre: String(dataSala.nombre ?? nombreBuscado),
+        contrasena: claveGuardada,
+        creadaPor: String(dataSala.creadaPor ?? ""),
+        conectados: conectadosUnicos,
+      });
+    } catch (error) {
+      console.error("Error al unirse a la sala:", error);
+      setErrorUnirseSala("Ocurrió un error al verificar la sala.");
+    } finally {
+      setUniendoSala(false);
+    }
+  }
+
+  async function manejarCrearJuego(e: React.FormEvent) {
+    e.preventDefault();
+    if (!salaActiva || !nuevoTitulo.trim()) return;
+
+    const tituloLimpio = nuevoTitulo.trim();
+    const generoLimpio = nuevoGenero.trim() || "General";
+    const imagenLimpia = nuevaImagenUrl.trim();
+    const placeIdLimpio = placeIdConsulta.trim();
+
+    setCreandoJuego(true);
+    try {
+      if (guardarEnCatalogo) {
+        const yaExiste = catalogoCompleto.some(
+          (j) => j.titulo.toLowerCase() === tituloLimpio.toLowerCase()
+        );
+        if (!yaExiste) {
+          await addDoc(collection(db, "catalogo_juegos_extra"), {
+            titulo: tituloLimpio,
+            categoria: generoLimpio,
+            placeId: placeIdLimpio,
+            imagenUrl: imagenLimpia,
+            creadoEn: serverTimestamp(),
+          });
+        }
+      }
+
+      await addDoc(collection(db, "juegos_roblox"), {
+        salaId: salaActiva.id,
+        titulo: tituloLimpio,
+        genero: generoLimpio,
+        imagenUrl: imagenLimpia,
+        pendiente: nuevoEsPendiente,
+        calificaciones: {},
+        creadoEn: serverTimestamp(),
+      });
+
+      setNuevoTitulo("");
+      setNuevoGenero("");
+      setNuevaImagenUrl("");
+      setPlaceIdConsulta("");
+      setEstadoPortada("");
+      setBusquedaCatalogo("");
+      setGuardarEnCatalogo(false);
+      setNuevoEsPendiente(false);
+      setMostrarFormJuego(false);
+    } catch (error) {
+      console.error("Error al crear juego:", error);
+    } finally {
+      setCreandoJuego(false);
+    }
+  }
+
+  async function guardarCambiosJuego(item: JuegoRoblox) {
+    if (!salaActiva) return;
+    setGuardandoId(item.id);
+    try {
+      const puntajeElegido =
+        puntajeMioDraft[item.id] ??
+        item.calificaciones[nombreUsuarioActual]?.puntaje ??
+        0;
+      const opinionElegida =
+        opinionMiaDraft[item.id] ??
+        item.calificaciones[nombreUsuarioActual]?.opinion ??
+        "";
+      const draftImagen = imagenesEdicionDraft[item.id] ?? item.imagenUrl;
+      const draftGenero = generosEdicionDraft[item.id] ?? item.genero;
+
+      const siguienteCalificaciones: Record<string, CalificacionJugador> = {
+        ...item.calificaciones,
+      };
+
+      if (puntajeElegido > 0 || opinionElegida.trim().length > 0) {
+        siguienteCalificaciones[nombreUsuarioActual] = {
+          jugador: nombreUsuarioActual,
+          simbolo: simboloUsuarioActual,
+          color: colorIdentUsuarioActual,
+          puntaje: puntajeElegido,
+          opinion: opinionElegida.trim(),
+        };
+      } else {
+        delete siguienteCalificaciones[nombreUsuarioActual];
+      }
+
+      await updateDoc(doc(db, "juegos_roblox", item.id), {
+        genero: draftGenero.trim(),
+        imagenUrl: draftImagen.trim(),
+        calificaciones: siguienteCalificaciones,
+      });
+    } catch (error) {
+      console.error("Error al guardar cambios del juego:", error);
+    } finally {
+      setGuardandoId(null);
+    }
+  }
+
+  async function alternarPendiente(item: JuegoRoblox) {
+    if (!salaActiva) return;
+    try {
+      await updateDoc(doc(db, "juegos_roblox", item.id), {
+        pendiente: !item.pendiente,
+      });
+    } catch (error) {
+      console.error("Error al cambiar estado pendiente:", error);
+    }
+  }
+
+  async function eliminarJuego(id: string) {
+    if (!salaActiva) return;
+    try {
+      await deleteDoc(doc(db, "juegos_roblox", id));
+      if (juegoSeleccionadoId === id) {
+        setJuegoSeleccionadoId(null);
+      }
+    } catch (error) {
+      console.error("Error al eliminar juego:", error);
+    }
+  }
+
+  const juegosJugados = useMemo(
+    () => juegos.filter((j) => !j.pendiente),
+    [juegos]
+  );
+
+  const juegosPendientes = useMemo(
+    () => juegos.filter((j) => j.pendiente),
+    [juegos]
+  );
+
+  const juegosConImagen = useMemo(
+    () => juegos.filter((j) => Boolean(j.imagenUrl)),
+    [juegos]
+  );
+
+  const rankingOrdenado = useMemo(() => {
+    return [...juegosJugados]
+      .map((j) => ({
+        ...j,
+        promedio: calcularPromedioGrupal(j.calificaciones),
+      }))
+      .sort((a, b) => {
+        if (a.promedio === null && b.promedio === null) return 0;
+        if (a.promedio === null) return 1;
+        if (b.promedio === null) return -1;
+        return b.promedio - a.promedio;
+      });
+  }, [juegosJugados]);
+
+  const estadisticas = useMemo(() => {
+    const totalRegistrados = juegos.length;
+    const totalJugados = juegosJugados.length;
+    const totalPendientes = juegosPendientes.length;
+
+    const promediosValidos = juegosJugados
+      .map((j) => calcularPromedioGrupal(j.calificaciones))
+      .filter((p): p is number => p !== null);
+
+    const promedioGeneral =
+      promediosValidos.length > 0
+        ? Number(
+            (
+              promediosValidos.reduce((acc, n) => acc + n, 0) /
+              promediosValidos.length
+            ).toFixed(1)
+          )
+        : null;
+
+    const acumuladorJugadores: Record<
+      string,
+      { suma: number; cantidad: number; simbolo: string; color: ColorAcentoId }
+    > = {};
+
+    for (const juego of juegosJugados) {
+      for (const cal of Object.values(juego.calificaciones)) {
+        if (cal.puntaje > 0) {
+          if (!acumuladorJugadores[cal.jugador]) {
+            acumuladorJugadores[cal.jugador] = {
+              suma: 0,
+              cantidad: 0,
+              simbolo: cal.simbolo,
+              color: cal.color,
+            };
+          }
+          acumuladorJugadores[cal.jugador].suma += cal.puntaje;
+          acumuladorJugadores[cal.jugador].cantidad += 1;
+        }
+      }
+    }
+
+    const promediosPorJugador = Object.entries(acumuladorJugadores).map(
+      ([jugador, datos]) => ({
+        jugador,
+        simbolo: datos.simbolo,
+        color: datos.color,
+        promedio: Number((datos.suma / datos.cantidad).toFixed(1)),
+        votos: datos.cantidad,
+      })
+    );
+
+    return {
+      totalRegistrados,
+      totalJugados,
+      totalPendientes,
+      promedioGeneral,
+      promediosPorJugador,
+    };
+  }, [juegos, juegosJugados, juegosPendientes]);
+
+  const listaParaMostrar = useMemo(() => {
+    let base: JuegoRoblox[] = [];
+    if (pestana === "pendientes") base = juegosPendientes;
+    else if (pestana === "ranking") base = rankingOrdenado;
+    else if (pestana === "galeria") base = juegosConImagen;
+    else base = juegosJugados;
+
+    const q = busqueda.trim().toLowerCase();
+    if (q) {
+      base = base.filter((j) => {
+        const textoOpiniones = Object.values(j.calificaciones)
+          .map((c) => `${c.jugador} ${c.opinion}`)
+          .join(" ")
+          .toLowerCase();
+        return (
+          j.titulo.toLowerCase().includes(q) ||
+          j.genero.toLowerCase().includes(q) ||
+          textoOpiniones.includes(q)
+        );
+      });
+    }
+
+    if (filtroRapido === "favoritos") {
+      base = base.filter((j) => {
+        const prom = calcularPromedioGrupal(j.calificaciones);
+        return prom !== null && prom >= 4;
+      });
+    } else if (filtroRapido === "falta_puntuar") {
+      base = base.filter((j) => {
+        const mia = j.calificaciones[nombreUsuarioActual];
+        return !mia || mia.puntaje <= 0;
+      });
+    }
+
+    return base;
+  }, [
+    pestana,
+    juegosPendientes,
+    rankingOrdenado,
+    juegosConImagen,
+    juegosJugados,
+    busqueda,
+    filtroRapido,
+    nombreUsuarioActual,
+  ]);
+
+  const juegoDetalleActivo = useMemo(() => {
+    if (!juegoSeleccionadoId) return null;
+    return listaParaMostrar.find((j) => j.id === juegoSeleccionadoId) ?? null;
+  }, [juegoSeleccionadoId, listaParaMostrar]);
+
+  const fondoApp = esOscuro
+    ? "bg-gradient-to-br from-slate-950 via-indigo-950/60 to-slate-900 text-slate-100"
+    : "bg-gradient-to-br from-purple-50/80 via-pink-50/50 to-sky-100/70 text-slate-800";
+
+  const superficieCard = esOscuro
+    ? "bg-slate-900/90 border-slate-800 text-slate-100"
+    : "bg-white/95 border-purple-100/90 text-slate-800";
+
+  const superficieSub = esOscuro
+    ? "bg-slate-800/70 border-slate-700/80 text-slate-200"
+    : "bg-purple-50/55 border-purple-100 text-slate-700";
+
+  const modalConfiguracion = panelConfigAbierto && (
+    <div className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-4">
+      <div
+        className={`w-full max-w-lg rounded-3xl border shadow-2xl p-6 space-y-5 max-h-[90vh] overflow-y-auto ${
+          esOscuro
+            ? "bg-slate-900 border-slate-700 text-slate-100"
+            : "bg-white border-purple-100 text-slate-800"
+        }`}
+      >
+        <div className="flex items-start justify-between gap-3 border-b border-slate-200/20 pb-4">
+          <div>
+            <p
+              className={`text-xs font-extrabold uppercase tracking-wider ${
+                esOscuro
+                  ? acentoActual.textoAcentoOscuro
+                  : acentoActual.textoAcentoClaro
+              }`}
+            >
+              {esAdminActivo
+                ? "Perfil Administrador"
+                : emailKeyActual
+                  ? `Independiente para ${emailKeyActual}`
+                  : "Preferencias de tu perfil"}
+            </p>
+            <h2 className="text-xl font-extrabold mt-0.5">
+              Configuración y Personalización
+            </h2>
+            <p className="text-xs opacity-70 mt-0.5">
+              Estos ajustes son propios de tu cuenta y no cambian la pantalla
+              de la otra persona.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPanelConfigAbierto(false)}
+            className="rounded-xl px-2.5 py-1.5 text-xs font-bold opacity-70 hover:opacity-100 border border-slate-300/30"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form onSubmit={manejarGuardarConfiguracion} className="space-y-5">
+          {!esAdminActivo && (
+            <div className="space-y-3">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider opacity-75">
+                Identidad y perfil
+              </h3>
+
+              <div className="flex items-center gap-3.5">
+                <AvatarJugador
+                  nombre={apodoDraft || "Jugador"}
+                  avatarUrl={avatarUrlDraft}
+                  simbolo={obtenerSimboloIcono(iconoDraft)}
+                  color={colorIdentDraft}
+                  oscuro={esOscuro}
+                  tamano="lg"
+                />
+                <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">
+                      Apodo
+                    </label>
+                    <input
+                      type="text"
+                      value={apodoDraft}
+                      onChange={(e) => setApodoDraft(e.target.value)}
+                      maxLength={24}
+                      className={`w-full rounded-xl border px-3 py-2 text-sm focus:outline-none ${
+                        esOscuro
+                          ? "bg-slate-800 border-slate-700 text-white"
+                          : "bg-slate-50 border-slate-200 text-slate-800"
+                      }`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">
+                      URL de avatar (opcional)
+                    </label>
+                    <input
+                      type="text"
+                      value={avatarUrlDraft}
+                      onChange={(e) => setAvatarUrlDraft(e.target.value)}
+                      placeholder="https://..."
+                      className={`w-full rounded-xl border px-3 py-2 text-sm focus:outline-none ${
+                        esOscuro
+                          ? "bg-slate-800 border-slate-700 text-white"
+                          : "bg-slate-50 border-slate-200 text-slate-800"
+                      }`}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <span className="block text-xs font-semibold mb-1.5">
+                    Ícono
+                  </span>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {ICONOS_JUGADOR.map((ic) => {
+                      const sel = iconoDraft === ic.id;
+                      return (
+                        <button
+                          key={ic.id}
+                          type="button"
+                          onClick={() => setIconoDraft(ic.id)}
+                          className={`rounded-xl border py-2 text-center transition-all ${
+                            sel
+                              ? COLORES_ACENTO[colorPrincipalDraft].bordeActivo
+                              : esOscuro
+                                ? "border-slate-700 bg-slate-800/60"
+                                : "border-slate-200 bg-slate-50/70"
+                          }`}
+                        >
+                          <span className="text-base">{ic.simbolo}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <span className="block text-xs font-semibold mb-1.5">
+                    Color identificativo
+                  </span>
+                  <div className="flex items-center gap-2 pt-1">
+                    {(
+                      [
+                        "azul",
+                        "verde",
+                        "celeste",
+                        "violeta",
+                        "rosa",
+                      ] as ColorAcentoId[]
+                    ).map((colId) => {
+                      const sel = colorIdentDraft === colId;
+                      return (
+                        <button
+                          key={colId}
+                          type="button"
+                          title={COLORES_ACENTO[colId].etiqueta}
+                          onClick={() => setColorIdentDraft(colId)}
+                          className={`w-7 h-7 rounded-full ${COLORES_ACENTO[colId].swatch} transition-transform ${
+                            sel
+                              ? "scale-115 ring-2 ring-offset-2 ring-amber-400"
+                              : "opacity-80 hover:opacity-100"
+                          }`}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-3 border-t border-slate-200/20 pt-4">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider opacity-75">
+              Apariencia de tu interfaz
+            </h3>
+
+            <div>
+              <span className="block text-xs font-semibold mb-1.5">
+                Modo de tema
+              </span>
+              <div className="grid grid-cols-2 gap-2.5">
+                {(
+                  [
+                    ["claro", "☀️ Modo Claro"],
+                    ["oscuro", "🌙 Modo Oscuro"],
+                  ] as Array<[ModoTema, string]>
+                ).map(([idTema, labelTema]) => {
+                  const sel = temaDraft === idTema;
+                  return (
+                    <button
+                      key={idTema}
+                      type="button"
+                      onClick={() => setTemaDraft(idTema)}
+                      className={`rounded-2xl border py-2.5 px-3 text-xs font-bold transition-all ${
+                        sel
+                          ? COLORES_ACENTO[colorPrincipalDraft].bordeActivo
+                          : esOscuro
+                            ? "border-slate-700 bg-slate-800/60"
+                            : "border-slate-200 bg-slate-50/70"
+                      }`}
+                    >
+                      {labelTema}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <span className="block text-xs font-semibold mb-1.5">
+                Color principal
+              </span>
+              <div className="grid grid-cols-5 gap-2">
+                {(
+                  [
+                    "azul",
+                    "verde",
+                    "celeste",
+                    "violeta",
+                    "rosa",
+                  ] as ColorAcentoId[]
+                ).map((colId) => {
+                  const info = COLORES_ACENTO[colId];
+                  const sel = colorPrincipalDraft === colId;
+                  return (
+                    <button
+                      key={colId}
+                      type="button"
+                      onClick={() => setColorPrincipalDraft(colId)}
+                      className={`rounded-2xl border py-2 px-2 flex flex-col items-center gap-1 text-[11px] font-bold transition-all ${
+                        sel
+                          ? info.bordeActivo
+                          : esOscuro
+                            ? "border-slate-700 bg-slate-800/60"
+                            : "border-slate-200 bg-slate-50/70"
+                      }`}
+                    >
+                      <span className={`w-4 h-4 rounded-full ${info.swatch}`} />
+                      <span>{info.etiqueta}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <span className="block text-xs font-semibold mb-1.5">
+                Tamaño de texto
+              </span>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    ["pequena", "Pequeño"],
+                    ["normal", "Normal"],
+                    ["grande", "Grande"],
+                  ] as Array<[TamanoFuente, string]>
+                ).map(([tamId, labelTam]) => {
+                  const sel = tamanoFuenteDraft === tamId;
+                  return (
+                    <button
+                      key={tamId}
+                      type="button"
+                      onClick={() => setTamanoFuenteDraft(tamId)}
+                      className={`rounded-xl border py-2 text-xs font-bold transition-all ${
+                        sel
+                          ? COLORES_ACENTO[colorPrincipalDraft].bordeActivo
+                          : esOscuro
+                            ? "border-slate-700 bg-slate-800/60"
+                            : "border-slate-200 bg-slate-50/70"
+                      }`}
+                    >
+                      {labelTam}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {errorPerfil && (
+            <p className="text-xs text-rose-500 bg-rose-500/10 border border-rose-500/30 rounded-xl px-3 py-2">
+              {errorPerfil}
+            </p>
+          )}
+
+          {mensajeGuardadoConfig && (
+            <p className="text-xs font-bold text-emerald-500 bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-3 py-2">
+              {mensajeGuardadoConfig}
+            </p>
+          )}
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setPanelConfigAbierto(false)}
+              className="rounded-xl border border-slate-300/30 px-4 py-2 text-xs font-bold opacity-80 hover:opacity-100"
+            >
+              Cerrar
+            </button>
+            <button
+              type="submit"
+              disabled={guardandoPerfil}
+              className={`rounded-xl px-5 py-2 text-xs font-bold shadow-sm disabled:opacity-50 ${
+                COLORES_ACENTO[colorPrincipalDraft].botonPrimario
+              }`}
+            >
+              {guardandoPerfil ? "Guardando..." : "Guardar cambios"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+
+  // 1. Pantalla de inicio
+  if (!tieneUsuarioSeleccionado) {
+    return (
+      <main
+        className={`min-h-screen ${fondoApp} ${claseTamanoBase} flex items-center justify-center p-4 sm:p-6`}
+      >
+        <div
+          className={`w-full max-w-md rounded-3xl border shadow-xl p-7 sm:p-8 text-center space-y-6 ${superficieCard}`}
+        >
+          <div className="mx-auto w-20 h-20 rounded-3xl border border-purple-200/70 bg-gradient-to-br from-purple-100 via-pink-50 to-sky-100 flex items-center justify-center shadow-xs">
+            <span className="text-3xl leading-none select-none">🎮</span>
+          </div>
+
+          <div className="space-y-2">
+            <h1
+              className={`text-3xl font-extrabold tracking-tight ${
+                esOscuro
+                  ? acentoActual.textoAcentoOscuro
+                  : acentoActual.textoAcentoClaro
+              }`}
+            >
+              Gaming With Our Memories ♥
+            </h1>
+            <p className="text-sm opacity-75 leading-relaxed">
+              Un espacio gamer y romántico para registrar partidas, puntuar
+              juegos, compartir opiniones y guardar sus mejores recuerdos.
+            </p>
+          </div>
+
+          <div className="space-y-4 pt-1">
+            <button
+              type="button"
+              disabled={iniciandoGoogle || !authListo}
+              onClick={() => manejarContinuarConGoogle(false)}
+              className={`w-full flex items-center justify-center gap-3 rounded-2xl px-5 py-3.5 text-sm font-bold shadow-xs transition-all disabled:opacity-60 ${acentoActual.botonPrimario}`}
+            >
+              <span className="w-6 h-6 rounded-full bg-white text-slate-900 text-xs font-extrabold flex items-center justify-center">
+                G
+              </span>
+              <span>
+                {iniciandoGoogle
+                  ? "Conectando con Google..."
+                  : "Continuar con Google"}
+              </span>
+            </button>
+
+            <form
+              onSubmit={manejarSubmitCorreo}
+              className={`rounded-2xl border p-3.5 space-y-2.5 text-left ${superficieSub}`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold">
+                  {modoAuthCorreo === "login"
+                    ? "Correo y contraseña"
+                    : "Crear cuenta con correo"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorAuth("");
+                    setModoAuthCorreo((prev) =>
+                      prev === "login" ? "registro" : "login"
+                    );
+                  }}
+                  className={`text-xs font-bold underline ${
+                    esOscuro
+                      ? acentoActual.textoAcentoOscuro
+                      : acentoActual.textoAcentoClaro
+                  }`}
+                >
+                  {modoAuthCorreo === "login"
+                    ? "Crear cuenta"
+                    : "Ya tengo cuenta"}
+                </button>
+              </div>
+
+              {modoAuthCorreo === "registro" && (
+                <input
+                  type="text"
+                  value={apodoRegistroCorreo}
+                  onChange={(e) => setApodoRegistroCorreo(e.target.value)}
+                  placeholder="Tu apodo (opcional)"
+                  maxLength={24}
+                  className={`w-full rounded-xl border px-3.5 py-2 text-sm focus:outline-none ${
+                    esOscuro
+                      ? "bg-slate-900 border-slate-700 text-white"
+                      : "bg-white border-slate-200 text-slate-800"
+                  }`}
+                />
+              )}
+
+              <input
+                type="email"
+                value={emailCorreo}
+                onChange={(e) => setEmailCorreo(e.target.value)}
+                placeholder="correo@ejemplo.com"
+                className={`w-full rounded-xl border px-3.5 py-2 text-sm focus:outline-none ${
+                  esOscuro
+                    ? "bg-slate-900 border-slate-700 text-white"
+                    : "bg-white border-slate-200 text-slate-800"
+                }`}
+              />
+
+              <input
+                type="password"
+                value={passwordCorreo}
+                onChange={(e) => setPasswordCorreo(e.target.value)}
+                placeholder="Contraseña (mín. 6 caracteres)"
+                className={`w-full rounded-xl border px-3.5 py-2 text-sm focus:outline-none ${
+                  esOscuro
+                    ? "bg-slate-900 border-slate-700 text-white"
+                    : "bg-white border-slate-200 text-slate-800"
+                }`}
+              />
+
+              <button
+                type="submit"
+                disabled={enviandoCorreo || !authListo}
+                className="w-full rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-xs transition-all"
+              >
+                {enviandoCorreo
+                  ? "Procesando..."
+                  : modoAuthCorreo === "login"
+                    ? "Iniciar sesión con correo"
+                    : "Registrar y entrar"}
+              </button>
+            </form>
+
+            <div className="flex items-center gap-3 text-[11px] font-semibold tracking-wider opacity-50 uppercase">
+              <span className="h-px flex-1 bg-current opacity-30" />
+              <span>O EXPLORA SIN CUENTA</span>
+              <span className="h-px flex-1 bg-current opacity-30" />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorAuth("");
+                  setEsAdminActivo(false);
+                  setSalaActiva(null);
+                  setIntegranteActivo("Usuario 1");
+                  setModoDemoActivo(true);
+                }}
+                className="rounded-2xl bg-gradient-to-r from-pink-500 to-rose-500 hover:brightness-105 px-4 py-3 text-xs sm:text-sm font-bold text-white shadow-xs transition-all"
+              >
+                ♥ Usuario 1
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorAuth("");
+                  setEsAdminActivo(false);
+                  setSalaActiva(null);
+                  setIntegranteActivo("Usuario 2");
+                  setModoDemoActivo(true);
+                }}
+                className="rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:brightness-105 px-4 py-3 text-xs sm:text-sm font-bold text-white shadow-xs transition-all"
+              >
+                ★ Usuario 2
+              </button>
+            </div>
+
+            {/* Acceso exclusivo Administrador bien abajo */}
+            <div className="pt-3 border-t border-slate-200/30">
+              {!mostrarInputAdmin ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorAuth("");
+                    setMostrarInputAdmin(true);
+                  }}
+                  className={`w-full rounded-2xl border px-4 py-2.5 text-xs font-bold transition-all ${superficieSub} opacity-80 hover:opacity-100`}
+                >
+                  🛡️ Administrador
+                </button>
+              ) : (
+                <form
+                  onSubmit={manejarIngresarAdmin}
+                  className="space-y-2.5 text-left"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold opacity-85">
+                      🛡️ Acceso Administrador
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMostrarInputAdmin(false);
+                        setClaveAdminIngresada("");
+                        setVerClaveAdmin(false);
+                        setErrorAuth("");
+                      }}
+                      className="text-xs font-semibold opacity-70 hover:opacity-100"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+
+                  <div className="flex gap-1.5">
+                    <input
+                      type={verClaveAdmin ? "text" : "password"}
+                      value={claveAdminIngresada}
+                      onChange={(e) => setClaveAdminIngresada(e.target.value)}
+                      placeholder="Ingresá la contraseña"
+                      autoFocus
+                      className={`flex-1 rounded-xl border px-3.5 py-2 text-sm focus:outline-none ${
+                        esOscuro
+                          ? "bg-slate-800 border-slate-700 text-white"
+                          : "bg-slate-50 border-slate-200 text-slate-800"
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setVerClaveAdmin((prev) => !prev)}
+                      className={`px-3 py-2 rounded-xl border text-xs font-semibold ${superficieSub}`}
+                    >
+                      {verClaveAdmin ? "Ocultar" : "Ver"}
+                    </button>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="w-full rounded-xl bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition-all"
+                  >
+                    Entrar como Administrador
+                  </button>
+                </form>
+              )}
+            </div>
+          </div>
+
+          {errorAuth && (
+            <p className="text-xs text-rose-500 bg-rose-500/10 border border-rose-500/30 rounded-xl px-3 py-2">
+              {errorAuth}
+            </p>
+          )}
+        </div>
+      </main>
+    );
+  }
+
+  // 2. Pantalla de Salas
+  if (!salaActiva) {
+    return (
+      <main
+        className={`min-h-screen ${fondoApp} ${claseTamanoBase} p-4 sm:p-8 flex items-center justify-center`}
+      >
+        {modalConfiguracion}
+
+        <div
+          className={`w-full max-w-4xl rounded-3xl border shadow-sm p-5 sm:p-8 space-y-6 ${superficieCard}`}
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/20 pb-5">
+            <div className="flex items-center gap-3.5">
+              <AvatarJugador
+                nombre={nombreUsuarioActual}
+                avatarUrl={avatarUsuarioActual}
+                simbolo={simboloUsuarioActual}
+                color={colorIdentUsuarioActual}
+                oscuro={esOscuro}
+                tamano="lg"
+              />
+              <div>
+                <p
+                  className={`text-xs font-extrabold uppercase tracking-wider ${
+                    esOscuro
+                      ? acentoActual.textoAcentoOscuro
+                      : acentoActual.textoAcentoClaro
+                  }`}
+                >
+                  Gaming With Our Memories · Salas Compartidas
+                </p>
+                <h1 className="text-2xl sm:text-3xl font-extrabold mt-0.5">
+                  {esAdminActivo
+                    ? "Panel de Administración de Salas"
+                    : "Creá o unite a una sala"}
+                </h1>
+                <p className="text-xs opacity-70 mt-1">
+                  {simboloUsuarioActual} {nombreUsuarioActual}
+                  {esAdminActivo
+                    ? " · Control total para ver y eliminar todas las salas"
+                    : ` · Tema: ${preferenciasActivas.tema} · Color: ${acentoActual.etiqueta}`}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={abrirPanelConfiguracion}
+                className="px-3 py-1.5 rounded-xl text-xs font-bold border border-purple-300/40 bg-purple-500/10 hover:bg-purple-500/20"
+              >
+                ⚙️ Configuración
+              </button>
+              {usuarioGoogle && (
+                <button
+                  type="button"
+                  onClick={() => manejarContinuarConGoogle(true)}
+                  className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-300/30 hover:bg-slate-500/10"
+                >
+                  Cambiar cuenta
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={cargarSalasDisponibles}
+                className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-300/30 hover:bg-slate-500/10"
+              >
+                Actualizar salas
+              </button>
+              <button
+                type="button"
+                onClick={manejarSalirAlInicio}
+                className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-300/30 opacity-75 hover:opacity-100"
+              >
+                Inicio
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <form
+              onSubmit={manejarCrearSala}
+              className={`rounded-2xl border p-5 space-y-4 ${superficieSub}`}
+            >
+              <div>
+                <h2 className="text-lg font-bold">Crear una sala nueva</h2>
+                <p className="text-xs opacity-70 mt-0.5">
+                  Armá un espacio propio y compartí el nombre y clave.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  Nombre de la sala
+                </label>
+                <input
+                  type="text"
+                  value={nombreNuevaSala}
+                  onChange={(e) => setNombreNuevaSala(e.target.value)}
+                  placeholder="Ej: Nuestras tardes de Roblox"
+                  className={`w-full rounded-xl border px-3.5 py-2 text-sm focus:outline-none ${
+                    esOscuro
+                      ? "bg-slate-900 border-slate-700 text-white"
+                      : "bg-white border-slate-200 text-slate-800"
+                  }`}
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  Contraseña de la sala
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={contrasenaNuevaSala}
+                    onChange={(e) => setContrasenaNuevaSala(e.target.value)}
+                    placeholder="Contraseña o Generar clave"
+                    className={`flex-1 rounded-xl border px-3.5 py-2 text-sm font-mono focus:outline-none ${
+                      esOscuro
+                        ? "bg-slate-900 border-slate-700 text-white"
+                        : "bg-white border-slate-200 text-slate-800"
+                    }`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setContrasenaNuevaSala(generarContrasenaAleatoria())
+                    }
+                    className={`px-3 py-2 rounded-xl border text-xs font-bold shrink-0 ${
+                      esOscuro
+                        ? COLORES_ACENTO[preferenciasActivas.colorPrincipal]
+                            .pillOscuro
+                        : COLORES_ACENTO[preferenciasActivas.colorPrincipal]
+                            .pillClaro
+                    }`}
+                  >
+                    Generar clave
+                  </button>
+                </div>
+              </div>
+
+              {errorCrearSala && (
+                <p className="text-xs text-rose-500 bg-rose-500/10 border border-rose-500/30 rounded-xl px-3 py-2">
+                  {errorCrearSala}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={creandoSala}
+                className={`w-full rounded-xl px-4 py-2.5 text-sm font-bold shadow-xs transition-all disabled:opacity-50 ${acentoActual.botonPrimario}`}
+              >
+                {creandoSala ? "Creando sala..." : "Crear y entrar a la sala"}
+              </button>
+            </form>
+
+            <form
+              onSubmit={manejarUnirseASala}
+              className={`rounded-2xl border p-5 space-y-4 ${superficieSub}`}
+            >
+              <div>
+                <h2 className="text-lg font-bold">Unirse a una sala</h2>
+                <p className="text-xs opacity-70 mt-0.5">
+                  Ingresá el nombre de la sala y su contraseña para entrar.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  Nombre de la sala
+                </label>
+                <input
+                  type="text"
+                  value={nombreUnirseSala}
+                  onChange={(e) => setNombreUnirseSala(e.target.value)}
+                  placeholder="Nombre exacto de la sala"
+                  className={`w-full rounded-xl border px-3.5 py-2 text-sm focus:outline-none ${
+                    esOscuro
+                      ? "bg-slate-900 border-slate-700 text-white"
+                      : "bg-white border-slate-200 text-slate-800"
+                  }`}
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  Contraseña de la sala
+                </label>
+                <input
+                  type="password"
+                  value={contrasenaUnirseSala}
+                  onChange={(e) => setContrasenaUnirseSala(e.target.value)}
+                  placeholder="Ingresá la contraseña"
+                  className={`w-full rounded-xl border px-3.5 py-2 text-sm focus:outline-none ${
+                    esOscuro
+                      ? "bg-slate-900 border-slate-700 text-white"
+                      : "bg-white border-slate-200 text-slate-800"
+                  }`}
+                />
+              </div>
+
+              {errorUnirseSala && (
+                <p className="text-xs text-rose-500 bg-rose-500/10 border border-rose-500/30 rounded-xl px-3 py-2">
+                  {errorUnirseSala}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={uniendoSala}
+                className="w-full rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-4 py-2.5 text-sm font-bold text-white shadow-xs transition-all"
+              >
+                {uniendoSala ? "Verificando..." : "Unirse a la sala"}
+              </button>
+            </form>
+          </div>
+
+          <section className="border-t border-slate-200/20 pt-5 space-y-3">
+            <h3 className="text-sm font-bold">
+              Salas ya creadas ({salasGuardadas.length})
+            </h3>
+
+            {cargandoSalas ? (
+              <p className="text-xs opacity-70">Cargando salas...</p>
+            ) : salasGuardadas.length === 0 ? (
+              <p className="text-xs opacity-70">
+                Todavía no hay salas creadas. Creá la primera arriba.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {salasGuardadas.map((sala) => {
+                  const creadorParsed = parsearEtiquetaConectado(
+                    sala.creadaPor || "Usuario"
+                  );
+                  const esMiSala = emailKeyActual
+                    ? Boolean(creadorParsed.emailKey) &&
+                      creadorParsed.emailKey === emailKeyActual
+                    : creadorParsed.apodo.trim().toLowerCase() ===
+                      nombreUsuarioActual.trim().toLowerCase();
+
+                  const puedeGestionarSala = esMiSala || esAdminActivo;
+
+                  return (
+                    <div
+                      key={sala.id}
+                      className={`rounded-2xl border p-4 flex items-center justify-between gap-3 ${superficieSub}`}
+                    >
+                      <div className="min-w-0">
+                        <p className="font-bold text-sm truncate">
+                          {sala.nombre}
+                        </p>
+                        <p className="text-xs opacity-75 flex items-center gap-1 mt-0.5 truncate">
+                          <span>Creada por:</span>
+                          <span>{creadorParsed.simbolo}</span>
+                          <span className="font-semibold">
+                            {creadorParsed.apodo}
+                          </span>
+                        </p>
+                        {puedeGestionarSala && (
+                          <p className="text-[11px] font-mono opacity-80 mt-0.5">
+                            Clave: {sala.contrasena}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {puedeGestionarSala && (
+                          <>
+                            {confirmarEliminarSalaId === sala.id ? (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={eliminandoSalaId === sala.id}
+                                  onClick={() => manejarEliminarSala(sala)}
+                                  className="px-2.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-xs font-bold text-white"
+                                >
+                                  {eliminandoSalaId === sala.id
+                                    ? "Borrando..."
+                                    : "Confirmar"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setConfirmarEliminarSalaId(null)
+                                  }
+                                  className="px-2 py-1.5 rounded-xl border border-slate-300/40 text-xs font-semibold"
+                                >
+                                  No
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setConfirmarEliminarSalaId(sala.id)
+                                }
+                                className="px-2.5 py-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-500 hover:bg-rose-500/20 text-xs font-semibold"
+                              >
+                                Eliminar
+                              </button>
+                            )}
+                          </>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (puedeGestionarSala) {
+                              setPestana("juegos");
+                              setSalaActiva(sala);
+                            } else {
+                              setNombreUnirseSala(sala.nombre);
+                              setContrasenaUnirseSala("");
+                              setErrorUnirseSala("");
+                            }
+                          }}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold ${acentoActual.botonPrimario}`}
+                        >
+                          {puedeGestionarSala ? "Entrar" : "Seleccionar"}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+      </main>
+    );
+  }
+
+  // 3. Espacio principal dentro de la sala
+  const conectadosSinDuplicados = sincronizarListaConectados(
+    salaActiva.conectados,
+    etiquetaConectadoActual,
+    emailKeyActual,
+    nombreUsuarioActual
+  ).map((raw) => {
+    const parsed = parsearEtiquetaConectado(raw);
+    const esYo = emailKeyActual
+      ? parsed.emailKey === emailKeyActual
+      : parsed.apodo.trim().toLowerCase() ===
+        nombreUsuarioActual.trim().toLowerCase();
+    return {
+      raw,
+      simbolo: esYo ? simboloUsuarioActual : parsed.simbolo,
+      apodo: esYo ? nombreUsuarioActual : parsed.apodo,
+      color: esYo ? colorIdentUsuarioActual : parsed.color,
+      esYo,
+    };
+  });
+
+  return (
+    <main className={`min-h-screen ${fondoApp} ${claseTamanoBase} pb-14`}>
+      {modalConfiguracion}
+
+      <div className="max-w-6xl mx-auto px-3 sm:px-8 pt-5 sm:pt-6 space-y-5">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-2">
+            <span className="text-xl">🎮</span>
+            <span
+              className={`text-sm sm:text-base font-extrabold tracking-wide ${
+                esOscuro
+                  ? acentoActual.textoAcentoOscuro
+                  : acentoActual.textoAcentoClaro
+              }`}
+            >
+              Gaming With Our Memories ♥
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={abrirPanelConfiguracion}
+              className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-bold transition-all ${superficieCard}`}
+            >
+              <AvatarJugador
+                nombre={nombreUsuarioActual}
+                avatarUrl={avatarUsuarioActual}
+                simbolo={simboloUsuarioActual}
+                color={colorIdentUsuarioActual}
+                oscuro={esOscuro}
+                tamano="sm"
+              />
+              <span>
+                {simboloUsuarioActual} {nombreUsuarioActual}
+              </span>
+              <span className="opacity-65">⚙️</span>
+            </button>
+          </div>
+        </div>
+
+        <header
+          className={`rounded-3xl border shadow-xs p-4 sm:p-6 space-y-4 ${superficieCard}`}
+        >
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-xl sm:text-2xl font-extrabold">
+                  {salaActiva.nombre}
+                </h1>
+                <span
+                  className={`text-[11px] font-mono px-2.5 py-0.5 rounded-full border ${superficieSub}`}
+                >
+                  Clave: {salaActiva.contrasena}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5 flex-wrap mt-2">
+                <span className="text-xs opacity-65 mr-0.5">En la sala:</span>
+                {conectadosSinDuplicados.map((jugador) => {
+                  const estilos = COLORES_ACENTO[jugador.color];
+                  return (
+                    <span
+                      key={jugador.raw}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                        esOscuro ? estilos.pillOscuro : estilos.pillClaro
+                      }`}
+                    >
+                      <span>{jugador.simbolo}</span>
+                      <span>{jugador.apodo}</span>
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => {
+                  setPestana("juegos");
+                  setMostrarFormJuego(true);
+                  setTimeout(() => {
+                    formAgregarRef.current?.scrollIntoView({
+                      behavior: "smooth",
+                      block: "nearest",
+                    });
+                    tituloInputRef.current?.focus();
+                  }, 60);
+                }}
+                className={`rounded-full px-4 py-2 text-xs sm:text-sm font-bold shadow-xs transition-all ${acentoActual.botonPrimario}`}
+              >
+                + Agregar Juego
+              </button>
+
+              <button
+                type="button"
+                disabled={refrescandoManual}
+                onClick={recargarJuegosManualmente}
+                className={`rounded-xl border px-3 py-2 text-xs font-semibold disabled:opacity-50 ${superficieSub}`}
+              >
+                {refrescandoManual ? "Actualizando..." : "↻ Actualizar"}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSalaActiva(null)}
+                className={`rounded-xl border px-3 py-2 text-xs font-semibold ${superficieSub}`}
+              >
+                Cambiar de sala
+              </button>
+
+              <button
+                type="button"
+                onClick={manejarSalirAlInicio}
+                className={`rounded-xl border px-3 py-2 text-xs font-semibold opacity-80 hover:opacity-100 ${superficieSub}`}
+              >
+                Inicio
+              </button>
+            </div>
+          </div>
+
+          <nav className="flex items-center gap-1.5 sm:gap-2 flex-wrap border-t border-slate-200/20 pt-3.5 text-xs sm:text-sm">
+            {(
+              [
+                ["juegos", "Catálogo de Juegos", juegosJugados.length],
+                ["ranking", "Ranking General", rankingOrdenado.length],
+                ["estadisticas", "Estadísticas", null],
+                ["pendientes", "Juegos Pendientes", juegosPendientes.length],
+                ["galeria", "Galería de Capturas", juegosConImagen.length],
+              ] as Array<[PestanaActiva, string, number | null]>
+            ).map(([idPestana, etiqueta, contador]) => {
+              const activa = pestana === idPestana;
+              return (
+                <button
+                  key={idPestana}
+                  type="button"
+                  onClick={() => {
+                    setPestana(idPestana);
+                    setJuegoSeleccionadoId(null);
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-bold transition-all ${
+                    activa
+                      ? acentoActual.botonPrimario
+                      : `${superficieSub} opacity-80 hover:opacity-100`
+                  }`}
+                >
+                  <span>{etiqueta}</span>
+                  {contador !== null && (
+                    <span className="text-[11px] px-1.5 py-0.2 rounded-full bg-black/15">
+                      {contador}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </header>
+
+        {pestana !== "estadisticas" && (
+          <div
+            className={`rounded-2xl border shadow-xs p-3 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 ${superficieCard}`}
+          >
+            <input
+              type="text"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Buscar por título, género, jugador u opinión..."
+              className={`flex-1 rounded-xl border px-3.5 py-2 text-sm focus:outline-none ${
+                esOscuro
+                  ? "bg-slate-800/80 border-slate-700 text-white placeholder:text-slate-400"
+                  : "bg-slate-50/90 border-slate-200 text-slate-800 placeholder:text-slate-400"
+              }`}
+            />
+
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setFiltroRapido("todos")}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                  filtroRapido === "todos"
+                    ? acentoActual.botonPrimario
+                    : `${superficieSub} opacity-80 hover:opacity-100`
+                }`}
+              >
+                Todos
+              </button>
+              <button
+                type="button"
+                onClick={() => setFiltroRapido("favoritos")}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                  filtroRapido === "favoritos"
+                    ? "bg-amber-400 text-slate-900"
+                    : `${superficieSub} opacity-80 hover:opacity-100`
+                }`}
+              >
+                ★ Destacados 4★+
+              </button>
+              <button
+                type="button"
+                onClick={() => setFiltroRapido("falta_puntuar")}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                  filtroRapido === "falta_puntuar"
+                    ? "bg-rose-500 text-white"
+                    : `${superficieSub} opacity-80 hover:opacity-100`
+                }`}
+              >
+                Sin mi voto
+              </button>
+            </div>
+          </div>
+        )}
+
+        {mostrarFormJuego && pestana !== "estadisticas" && (
+          <section
+            className={`rounded-3xl border shadow-xs p-4 sm:p-6 space-y-4 ${superficieCard}`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-extrabold uppercase tracking-wider opacity-85">
+                Agregar juego a &ldquo;{salaActiva.nombre}&rdquo;
+              </h2>
+              <button
+                type="button"
+                onClick={() => setMostrarFormJuego(false)}
+                className="text-xs font-semibold opacity-65 hover:opacity-100"
+              >
+                Ocultar
+              </button>
+            </div>
+
+            <div className={`rounded-2xl border p-3.5 space-y-2.5 ${superficieSub}`}>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <label className="text-xs font-bold">
+                  Buscar en el catálogo ({catalogoCompleto.length} juegos)
+                </label>
+                {busquedaCatalogo && (
+                  <button
+                    type="button"
+                    onClick={() => setBusquedaCatalogo("")}
+                    className="text-[11px] font-semibold underline"
+                  >
+                    Limpiar filtro
+                  </button>
+                )}
+              </div>
+
+              <input
+                type="text"
+                value={busquedaCatalogo}
+                onChange={(e) => setBusquedaCatalogo(e.target.value)}
+                placeholder="Escribí un juego o categoría (ej: Brookhaven, Doors, Terror, Moda)..."
+                className={`w-full rounded-xl px-3 py-2 border text-xs sm:text-sm focus:outline-none ${
+                  esOscuro
+                    ? "bg-slate-900 border-slate-700 text-white"
+                    : "bg-white border-slate-200 text-slate-800"
+                }`}
+              />
+
+              <div className="flex flex-wrap gap-1.5">
+                {sugerenciasCatalogo.map((juegoCat) => (
+                  <button
+                    key={juegoCat.id}
+                    type="button"
+                    onClick={() => seleccionarJuegoDelCatalogo(juegoCat)}
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                      esOscuro
+                        ? "bg-slate-900/90 border-slate-700 hover:bg-slate-800"
+                        : "bg-white border-slate-200 hover:bg-purple-50"
+                    }`}
+                  >
+                    <span>{juegoCat.titulo}</span>
+                    <span className="text-[10px] opacity-60">
+                      · {juegoCat.categoria}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <form
+              ref={formAgregarRef}
+              onSubmit={manejarCrearJuego}
+              className="space-y-3"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    Título del juego
+                  </label>
+                  <input
+                    ref={tituloInputRef}
+                    type="text"
+                    value={nuevoTitulo}
+                    onChange={(e) => setNuevoTitulo(e.target.value)}
+                    placeholder="Nombre del juego"
+                    className={`w-full rounded-xl px-3 py-2 border text-sm focus:outline-none ${
+                      esOscuro
+                        ? "bg-slate-800 border-slate-700 text-white"
+                        : "bg-slate-50 border-slate-200 text-slate-800"
+                    }`}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    Categoría o género
+                  </label>
+                  <input
+                    type="text"
+                    value={nuevoGenero}
+                    onChange={(e) => setNuevoGenero(e.target.value)}
+                    placeholder="Ej: Aventura / Terror"
+                    className={`w-full rounded-xl px-3 py-2 border text-sm focus:outline-none ${
+                      esOscuro
+                        ? "bg-slate-800 border-slate-700 text-white"
+                        : "bg-slate-50 border-slate-200 text-slate-800"
+                    }`}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    Place ID de Roblox (opcional)
+                  </label>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={placeIdConsulta}
+                      onChange={(e) => setPlaceIdConsulta(e.target.value)}
+                      placeholder="Ej: 4924922222"
+                      className={`w-full rounded-xl px-3 py-2 border text-sm focus:outline-none ${
+                        esOscuro
+                          ? "bg-slate-800 border-slate-700 text-white"
+                          : "bg-slate-50 border-slate-200 text-slate-800"
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      disabled={buscandoPortada}
+                      onClick={manejarBuscarPortadaManual}
+                      className={`px-2.5 py-2 rounded-xl border text-xs font-bold shrink-0 disabled:opacity-50 ${superficieSub}`}
+                    >
+                      {buscandoPortada ? "..." : "Portada"}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    URL de portada / imagen
+                  </label>
+                  <input
+                    type="text"
+                    value={nuevaImagenUrl}
+                    onChange={(e) => setNuevaImagenUrl(e.target.value)}
+                    placeholder="Se completa o pegá URL"
+                    className={`w-full rounded-xl px-3 py-2 border text-sm focus:outline-none ${
+                      esOscuro
+                        ? "bg-slate-800 border-slate-700 text-white"
+                        : "bg-slate-50 border-slate-200 text-slate-800"
+                    }`}
+                  />
+                </div>
+              </div>
+
+              {estadoPortada && (
+                <p
+                  className={`text-xs font-medium rounded-xl px-3 py-1.5 border ${superficieSub}`}
+                >
+                  {estadoPortada}
+                </p>
+              )}
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                <div className="flex items-center gap-4 flex-wrap">
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={guardarEnCatalogo}
+                      onChange={(e) => setGuardarEnCatalogo(e.target.checked)}
+                      className="rounded border-slate-300"
+                    />
+                    Guardar también en el catálogo para futuras búsquedas
+                  </label>
+
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={nuevoEsPendiente}
+                      onChange={(e) => setNuevoEsPendiente(e.target.checked)}
+                      className="rounded border-slate-300"
+                    />
+                    Juego pendiente
+                  </label>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={creandoJuego || !nuevoTitulo.trim()}
+                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold shadow-2xs transition-all disabled:opacity-50 ${acentoActual.botonPrimario}`}
+                >
+                  {creandoJuego ? "Guardando..." : "Guardar juego"}
+                </button>
+              </div>
+            </form>
+          </section>
+        )}
+
+        {pestana === "estadisticas" ? (
+          <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className={`rounded-3xl border shadow-xs p-5 ${superficieCard}`}>
+              <p className="text-xs font-bold opacity-60 uppercase">
+                Juegos jugados
+              </p>
+              <p className="text-3xl font-extrabold mt-1">
+                {estadisticas.totalJugados}
+              </p>
+              <p className="text-xs opacity-70 mt-1">
+                Pendientes: {estadisticas.totalPendientes} · Total:{" "}
+                {estadisticas.totalRegistrados}
+              </p>
+            </div>
+
+            <div className={`rounded-3xl border shadow-xs p-5 ${superficieCard}`}>
+              <p className="text-xs font-bold opacity-60 uppercase">
+                Promedio grupal
+              </p>
+              <p className="text-3xl font-extrabold text-amber-400 mt-1">
+                {estadisticas.promedioGeneral !== null
+                  ? `★ ${estadisticas.promedioGeneral} / 5`
+                  : "Sin puntajes"}
+              </p>
+            </div>
+
+            <div className={`rounded-3xl border shadow-xs p-5 ${superficieCard}`}>
+              <p className="text-xs font-bold opacity-60 uppercase">
+                Promedio por jugador
+              </p>
+              {estadisticas.promediosPorJugador.length === 0 ? (
+                <p className="text-xs opacity-70 mt-2">
+                  Todavía no hay votos cargados.
+                </p>
+              ) : (
+                <div className="space-y-1.5 mt-2">
+                  {estadisticas.promediosPorJugador.map((p) => (
+                    <div
+                      key={p.jugador}
+                      className="flex items-center justify-between text-xs"
+                    >
+                      <span className="font-bold">
+                        <span>{p.simbolo}</span> {p.jugador}{" "}
+                        <span className="opacity-60 font-normal">
+                          ({p.votos})
+                        </span>
+                      </span>
+                      <span className="font-extrabold text-amber-400">
+                        ★ {p.promedio}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+        ) : cargandoLista ? (
+          <div
+            className={`rounded-3xl border p-10 text-center text-sm ${superficieCard}`}
+          >
+            Cargando juegos de la sala...
+          </div>
+        ) : listaParaMostrar.length === 0 ? (
+          <div
+            className={`rounded-3xl border border-dashed p-10 text-center text-sm ${superficieCard}`}
+          >
+            No hay juegos que coincidan con esta vista o filtro.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <section
+              className={
+                juegoDetalleActivo
+                  ? "lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-4"
+                  : "lg:col-span-12 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5"
+              }
+            >
+              {listaParaMostrar.map((item, indice) => {
+                const promedio = calcularPromedioGrupal(item.calificaciones);
+                const votos = Object.values(item.calificaciones).filter(
+                  (c) => c.puntaje > 0 || c.opinion.trim().length > 0
+                );
+                const seleccionado = juegoSeleccionadoId === item.id;
+
+                return (
+                  <article
+                    key={item.id}
+                    onClick={() => {
+                      const miCal = item.calificaciones[nombreUsuarioActual];
+                      setPuntajeMioDraft((prev) => ({
+                        ...prev,
+                        [item.id]: miCal?.puntaje ?? 0,
+                      }));
+                      setOpinionMiaDraft((prev) => ({
+                        ...prev,
+                        [item.id]: miCal?.opinion ?? "",
+                      }));
+                      setImagenesEdicionDraft((prev) => ({
+                        ...prev,
+                        [item.id]: item.imagenUrl,
+                      }));
+                      setGenerosEdicionDraft((prev) => ({
+                        ...prev,
+                        [item.id]: item.genero,
+                      }));
+                      setJuegoSeleccionadoId(seleccionado ? null : item.id);
+                    }}
+                    className={`rounded-3xl border shadow-xs hover:shadow-md transition-all cursor-pointer overflow-hidden flex flex-col ${superficieCard} ${
+                      seleccionado ? acentoActual.bordeActivo : ""
+                    }`}
+                  >
+                    <div className="relative h-44 w-full bg-slate-800/30 overflow-hidden">
+                      {item.imagenUrl ? (
+                        <img
+                          src={item.imagenUrl}
+                          alt={item.titulo}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-xs opacity-60">
+                          Sin portada
+                        </div>
+                      )}
+
+                      <div className="absolute top-3 left-3 flex items-center gap-1.5">
+                        {pestana === "ranking" && (
+                          <span
+                            className={`rounded-full text-xs font-extrabold px-2.5 py-0.5 ${acentoActual.botonPrimario}`}
+                          >
+                            #{indice + 1}
+                          </span>
+                        )}
+                        {item.genero && (
+                          <span
+                            className={`rounded-full px-3 py-0.5 text-xs font-semibold backdrop-blur ${
+                              esOscuro
+                                ? "bg-slate-900/85 text-slate-200"
+                                : "bg-white/95 text-slate-700"
+                            }`}
+                          >
+                            {item.genero}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
+                      <div className="space-y-2">
+                        <h3 className="text-base font-extrabold line-clamp-1">
+                          {item.titulo}
+                        </h3>
+
+                        {votos.length > 0 ? (
+                          <div className="space-y-1">
+                            {votos.map((cal) => (
+                              <div
+                                key={cal.jugador}
+                                className="flex items-center justify-between text-xs"
+                              >
+                                <span className="font-semibold truncate">
+                                  <span>{cal.simbolo}</span> {cal.jugador}
+                                </span>
+                                <span className="font-bold text-amber-400 shrink-0">
+                                  {cal.puntaje > 0
+                                    ? `★ ${cal.puntaje.toFixed(1)}`
+                                    : "—"}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-xs opacity-55 italic">
+                            Tocá para puntuar y opinar
+                          </p>
+                        )}
+                      </div>
+
+                      <div
+                        className={`rounded-2xl border px-3 py-2 text-center text-xs font-extrabold ${superficieSub}`}
+                      >
+                        ★{" "}
+                        {promedio !== null
+                          ? `${promedio} Promedio`
+                          : "Sin puntaje"}
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </section>
+
+            {juegoDetalleActivo && (
+              <aside
+                className={`lg:col-span-4 rounded-3xl border shadow-lg p-5 space-y-4 lg:sticky lg:top-5 ${superficieCard}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold uppercase tracking-wider opacity-70">
+                    Detalle y puntuación
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setJuegoSeleccionadoId(null)}
+                    className="rounded-xl px-2.5 py-1 text-xs font-bold border border-slate-300/30 opacity-75 hover:opacity-100"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                {juegoDetalleActivo.imagenUrl && (
+                  <img
+                    src={juegoDetalleActivo.imagenUrl}
+                    alt={juegoDetalleActivo.titulo}
+                    className="w-full h-44 object-cover rounded-2xl"
+                  />
+                )}
+
+                <div>
+                  <h3 className="text-xl font-extrabold">
+                    {juegoDetalleActivo.titulo}
+                  </h3>
+                  {juegoDetalleActivo.genero && (
+                    <span
+                      className={`inline-block mt-1 rounded-full px-3 py-0.5 text-xs font-semibold border ${superficieSub}`}
+                    >
+                      {juegoDetalleActivo.genero}
+                    </span>
+                  )}
+                </div>
+
+                {Object.values(juegoDetalleActivo.calificaciones).some(
+                  (c) => c.opinion.trim().length > 0
+                ) && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-bold opacity-75">
+                      Opiniones en la sala
+                    </p>
+                    {Object.values(juegoDetalleActivo.calificaciones)
+                      .filter((c) => c.opinion.trim().length > 0)
+                      .map((c) => (
+                        <div
+                          key={c.jugador}
+                          className={`rounded-2xl border p-3 text-xs space-y-1 ${superficieSub}`}
+                        >
+                          <div className="flex items-center justify-between font-bold">
+                            <span>
+                              {c.simbolo} {c.jugador}
+                            </span>
+                            <span className="text-amber-400">
+                              ★ {c.puntaje || "—"}
+                            </span>
+                          </div>
+                          <p className="leading-relaxed opacity-90">{c.opinion}</p>
+                        </div>
+                      ))}
+                  </div>
+                )}
+
+                <div
+                  className={`rounded-2xl border p-3.5 space-y-3 ${superficieSub}`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold">
+                      Tu calificación ({nombreUsuarioActual})
+                    </span>
+                  </div>
+
+                  <SelectorEstrellas
+                    valor={
+                      puntajeMioDraft[juegoDetalleActivo.id] ??
+                      juegoDetalleActivo.calificaciones[nombreUsuarioActual]
+                        ?.puntaje ??
+                      0
+                    }
+                    onChange={(val) =>
+                      setPuntajeMioDraft((prev) => ({
+                        ...prev,
+                        [juegoDetalleActivo.id]: val,
+                      }))
+                    }
+                  />
+
+                  <div>
+                    <label className="block text-[11px] font-semibold mb-1">
+                      Tu opinión personal
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={
+                        opinionMiaDraft[juegoDetalleActivo.id] ??
+                        juegoDetalleActivo.calificaciones[nombreUsuarioActual]
+                          ?.opinion ??
+                        ""
+                      }
+                      onChange={(e) =>
+                        setOpinionMiaDraft((prev) => ({
+                          ...prev,
+                          [juegoDetalleActivo.id]: e.target.value,
+                        }))
+                      }
+                      placeholder="Escribí un recuerdo o reseña..."
+                      className={`w-full rounded-xl border px-3 py-2 text-xs focus:outline-none ${
+                        esOscuro
+                          ? "bg-slate-900 border-slate-700 text-white"
+                          : "bg-white border-slate-200 text-slate-800"
+                      }`}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] font-semibold mb-1">
+                        Género
+                      </label>
+                      <input
+                        type="text"
+                        value={
+                          generosEdicionDraft[juegoDetalleActivo.id] ??
+                          juegoDetalleActivo.genero
+                        }
+                        onChange={(e) =>
+                          setGenerosEdicionDraft((prev) => ({
+                            ...prev,
+                            [juegoDetalleActivo.id]: e.target.value,
+                          }))
+                        }
+                        className={`w-full rounded-xl border px-2.5 py-1.5 text-xs ${
+                          esOscuro
+                            ? "bg-slate-900 border-slate-700 text-white"
+                            : "bg-white border-slate-200 text-slate-800"
+                        }`}
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold mb-1">
+                        URL de portada
+                      </label>
+                      <input
+                        type="text"
+                        value={
+                          imagenesEdicionDraft[juegoDetalleActivo.id] ??
+                          juegoDetalleActivo.imagenUrl
+                        }
+                        onChange={(e) =>
+                          setImagenesEdicionDraft((prev) => ({
+                            ...prev,
+                            [juegoDetalleActivo.id]: e.target.value,
+                          }))
+                        }
+                        className={`w-full rounded-xl border px-2.5 py-1.5 text-xs ${
+                          esOscuro
+                            ? "bg-slate-900 border-slate-700 text-white"
+                            : "bg-white border-slate-200 text-slate-800"
+                        }`}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => alternarPendiente(juegoDetalleActivo)}
+                      className={`rounded-xl border px-3 py-2 text-xs font-semibold ${superficieSub}`}
+                    >
+                      {juegoDetalleActivo.pendiente
+                        ? "A jugados"
+                        : "A pendientes"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => eliminarJuego(juegoDetalleActivo.id)}
+                      className="rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-500 px-3 py-2 text-xs font-semibold hover:bg-rose-500/20"
+                    >
+                      Eliminar
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={guardandoId === juegoDetalleActivo.id}
+                    onClick={() => guardarCambiosJuego(juegoDetalleActivo)}
+                    className={`rounded-xl px-4 py-2 text-xs font-bold shadow-xs disabled:opacity-50 ${acentoActual.botonPrimario}`}
+                  >
+                    {guardandoId === juegoDetalleActivo.id
+                      ? "Guardando..."
+                      : "Guardar cambios"}
+                  </button>
+                </div>
+              </aside>
+            )}
+          </div>
+        )}
+      </div>
+    </main>
+  );
+}
