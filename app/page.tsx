@@ -321,7 +321,9 @@ function calcularPromedioGrupal(
 ): number | null {
   const puntajes = Object.values(calificaciones)
     .map((c) => c.puntaje)
-    .filter((p): p is number => typeof p === "number" && !Number.isNaN(p) && p > 0);
+    .filter(
+      (p): p is number => typeof p === "number" && !Number.isNaN(p) && p > 0
+    );
   if (puntajes.length === 0) return null;
   const suma = puntajes.reduce((acc, n) => acc + n, 0);
   return Number((suma / puntajes.length).toFixed(1));
@@ -1015,7 +1017,7 @@ export default function HomePage() {
             contrasena: parsed.contrasena ?? "",
             creadaPor: parsed.creadaPor ?? "",
             conectados: Array.isArray(parsed.conectados)
-              ? parsed.conectados
+              ? parsed.conectados.map((u: unknown) => String(u))
               : [],
           });
         }
@@ -1177,7 +1179,7 @@ export default function HomePage() {
           contrasena: String(data.contrasena ?? ""),
           creadaPor: String(data.creadaPor ?? ""),
           conectados: Array.isArray(data.conectados)
-            ? data.conectados.map((u) => String(u))
+            ? data.conectados.map((u: unknown) => String(u))
             : [],
         };
       });
@@ -1220,7 +1222,7 @@ export default function HomePage() {
               contrasena: String(data.contrasena ?? prev.contrasena),
               creadaPor: String(data.creadaPor ?? prev.creadaPor),
               conectados: Array.isArray(data.conectados)
-                ? data.conectados.map((u) => String(u))
+                ? data.conectados.map((u: unknown) => String(u))
                 : prev.conectados,
             }
           : null
