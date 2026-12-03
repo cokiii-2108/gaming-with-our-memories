@@ -931,7 +931,9 @@ export default function HomePage() {
           `${STORAGE_PERFIL_EMAIL_PREFIX}${emailKey}`
         );
         if (localRaw) {
-          const parsed = JSON.parse(localRaw) as Partial<PerfilJugador>;
+          const parsed = JSON.parse(localRaw) as Partial<PerfilJugador> & {
+            color?: unknown;
+          };
           const perfilLocal: PerfilJugador = {
             emailKey,
             apodo: String(parsed.apodo ?? apodoInicial).trim() || apodoInicial,
