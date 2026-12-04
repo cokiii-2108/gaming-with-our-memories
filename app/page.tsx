@@ -43,6 +43,7 @@ type PestanaActiva =
   | "juegos"
   | "ranking"
   | "estadisticas"
+  | "logros"
   | "pendientes"
   | "galeria";
 type FiltroRapido = "todos" | "favoritos" | "falta_puntuar";
@@ -51,6 +52,7 @@ type IconoJugadorId = "estrella" | "corazon" | "joystick" | "rayo";
 type ColorAcentoId = "azul" | "verde" | "celeste" | "violeta" | "rosa";
 type ModoTema = "oscuro" | "claro";
 type TamanoFuente = "pequena" | "normal" | "grande";
+type ModoRuleta = "pendientes" | "todos";
 
 interface PreferenciasVisuales {
   colorPrincipal: ColorAcentoId;
@@ -111,6 +113,16 @@ interface CategoriaExtraDoc {
   eliminada?: boolean;
 }
 
+interface LogroSala {
+  id: string;
+  icono: string;
+  titulo: string;
+  descripcion: string;
+  actual: number;
+  meta: number;
+  desbloqueado: boolean;
+}
+
 const CLAVE_ADMIN = "47987706.qb";
 const STORAGE_ADMIN_KEY = "gwom_admin_activo_v1";
 const STORAGE_DEMO_USER_KEY = "gwom_demo_user_v1";
@@ -132,6 +144,35 @@ const ICONOS_JUGADOR: Array<{
   { id: "corazon", simbolo: "♥", etiqueta: "Corazón" },
   { id: "joystick", simbolo: "🎮", etiqueta: "Joystick" },
   { id: "rayo", simbolo: "⚡", etiqueta: "Rayo" },
+];
+
+// Paleta de los 5 colores de la interfaz para los gajos de la ruleta
+const PALETA_RULETA_5_COLORES: Array<{
+  id: ColorAcentoId;
+  nombre: string;
+  hex: string;
+  hexOscuro: string;
+}> = [
+  { id: "violeta", nombre: "Violeta", hex: "#9333ea", hexOscuro: "#7e22ce" },
+  { id: "rosa", nombre: "Rosa", hex: "#ec4899", hexOscuro: "#db2777" },
+  { id: "azul", nombre: "Azul", hex: "#2563eb", hexOscuro: "#1d4ed8" },
+  { id: "verde", nombre: "Verde", hex: "#10b981", hexOscuro: "#059669" },
+  { id: "celeste", nombre: "Celeste", hex: "#0ea5e9", hexOscuro: "#0284c7" },
+];
+
+const PARTICULAS_CELEBRACION = [
+  { left: "6%", delay: "0s", dur: "2.4s", color: "#9333ea", forma: "●" },
+  { left: "14%", delay: "0.25s", dur: "2.7s", color: "#ec4899", forma: "✦" },
+  { left: "22%", delay: "0.1s", dur: "2.3s", color: "#2563eb", forma: "■" },
+  { left: "30%", delay: "0.4s", dur: "2.8s", color: "#10b981", forma: "★" },
+  { left: "38%", delay: "0.15s", dur: "2.5s", color: "#0ea5e9", forma: "●" },
+  { left: "46%", delay: "0.35s", dur: "2.2s", color: "#f59e0b", forma: "✦" },
+  { left: "54%", delay: "0.05s", dur: "2.6s", color: "#ec4899", forma: "■" },
+  { left: "62%", delay: "0.3s", dur: "2.4s", color: "#9333ea", forma: "★" },
+  { left: "70%", delay: "0.2s", dur: "2.7s", color: "#10b981", forma: "●" },
+  { left: "78%", delay: "0.45s", dur: "2.3s", color: "#2563eb", forma: "✦" },
+  { left: "86%", delay: "0.12s", dur: "2.5s", color: "#0ea5e9", forma: "■" },
+  { left: "93%", delay: "0.28s", dur: "2.6s", color: "#f59e0b", forma: "★" },
 ];
 
 const COLORES_ACENTO: Record<
@@ -424,6 +465,24 @@ function generarContrasenaAleatoria(longitud = 8): string {
   return resultado;
 }
 
+// Calcula coordenadas SVG para cada gajo de la ruleta
+function calcularCoordenadasSectorSVG(
+  cx: number,
+  cy: number,
+  radio: number,
+  anguloInicioDeg: number,
+  anguloFinDeg: number
+): string {
+  const radInicio = ((anguloInicioDeg - 90) * Math.PI) / 180;
+  const radFin = ((anguloFinDeg - 90) * Math.PI) / 180;
+  const x1 = cx + radio * Math.cos(radInicio);
+  const y1 = cy + radio * Math.sin(radInicio);
+  const x2 = cx + radio * Math.cos(radFin);
+  const y2 = cy + radio * Math.sin(radFin);
+  const arcoGrande = anguloFinDeg - anguloInicioDeg > 180 ? 1 : 0;
+  return `M ${cx} ${cy} L ${x1} ${y1} A ${radio} ${radio} 0 ${arcoGrande} 1 ${x2} ${y2} Z`;
+}
+
 function AvatarJugador({
   nombre,
   avatarUrl,
@@ -575,6 +634,7 @@ export default function HomePage() {
   const tituloInputRef = useRef<HTMLInputElement | null>(null);
   const selectorCatNuevoRef = useRef<HTMLDivElement | null>(null);
   const selectorCatEditarRef = useRef<HTMLDivElement | null>(null);
+  const timerRuletaRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Sesión / acceso inicial
   const [usuarioGoogle, setUsuarioGoogle] = useState<User | null>(null);
@@ -682,7 +742,15 @@ export default function HomePage() {
   const [juegoSeleccionadoId, setJuegoSeleccionadoId] = useState<string | null>(
     null
   );
-  const [mensajeSorteo, setMensajeSorteo] = useState<string>("");
+
+  // Estado de Ruleta Visual (Pendientes y Todos)
+  const [modalRuletaAbierto, setModalRuletaAbierto] = useState<boolean>(false);
+  const [modoRuletaActivo, setModoRuletaActivo] =
+    useState<ModoRuleta>("pendientes");
+  const [rotacionRuletaDeg, setRotacionRuletaDeg] = useState<number>(0);
+  const [girandoRuleta, setGirandoRuleta] = useState<boolean>(false);
+  const [juegoGanadorRuleta, setJuegoGanadorRuleta] =
+    useState<JuegoRoblox | null>(null);
 
   const [juegos, setJuegos] = useState<JuegoRoblox[]>([]);
   const [cargandoLista, setCargandoLista] = useState<boolean>(false);
@@ -733,6 +801,14 @@ export default function HomePage() {
   >({});
   const [guardandoId, setGuardandoId] = useState<string | null>(null);
   const [avisoSala, setAvisoSala] = useState<string>("");
+
+  useEffect(() => {
+    return () => {
+      if (timerRuletaRef.current) {
+        clearTimeout(timerRuletaRef.current);
+      }
+    };
+  }, []);
 
   const emailKeyActual = normalizarEmail(usuarioGoogle?.email);
   const tieneUsuarioSeleccionado =
@@ -855,7 +931,6 @@ export default function HomePage() {
     return mapa;
   }, [catalogoCompleto]);
 
-  // Lista unificada de categorías individuales (sin barras) desde archivo base + Firestore
   const categoriasDisponibles = useMemo(() => {
     const lista: string[] = [];
     const vistas = new Set<string>();
@@ -881,7 +956,6 @@ export default function HomePage() {
       lista.push(limpia);
     };
 
-    // 1) Las 50 categorías base del archivo (respetando renombrados y eliminaciones de Admin)
     for (const base of CATEGORIAS_BASE_50) {
       const claveBase = claveCategoria(base);
       if (clavesEliminadas.has(claveBase)) continue;
@@ -895,14 +969,12 @@ export default function HomePage() {
       }
     }
 
-    // 2) Nuevas categorías creadas por el Administrador en Firestore
     for (const extra of categoriasExtra) {
       if (!extra.eliminada) {
         agregarSiNoExiste(extra.nombre, false);
       }
     }
 
-    // 3) Cualquier categoría individual ya presente en juegos guardados
     for (const j of juegos) {
       for (const parte of separarCategorias(j.genero)) {
         agregarSiNoExiste(parte, true);
@@ -941,7 +1013,6 @@ export default function HomePage() {
       .slice(0, 8);
   }, [busquedaCatalogo, catalogoCompleto]);
 
-  // Cierra desplegables de categorías si se hace clic fuera
   useEffect(() => {
     function manejarClickFuera(event: MouseEvent) {
       const target = event.target as Node;
@@ -963,7 +1034,6 @@ export default function HomePage() {
     return () => document.removeEventListener("mousedown", manejarClickFuera);
   }, []);
 
-  // Escucha categorías extra/modificadas/eliminadas en Firestore
   useEffect(() => {
     if (!tieneUsuarioSeleccionado) return;
     const unsubscribe = onSnapshot(
@@ -1065,7 +1135,6 @@ export default function HomePage() {
     });
   }
 
-  // Gestión exclusiva de Administrador: Agregar nueva categoría (o reactivar si estaba eliminada)
   async function manejarAgregarCategoriaAdmin(e: React.FormEvent) {
     e.preventDefault();
     if (!esAdminActivo) return;
@@ -1128,7 +1197,6 @@ export default function HomePage() {
     }
   }
 
-  // Gestión exclusiva de Administrador: Modificar/renombrar categoría existente
   async function manejarModificarCategoriaAdmin(e: React.FormEvent) {
     e.preventDefault();
     if (!esAdminActivo || !categoriaAEditarClave) return;
@@ -1212,7 +1280,6 @@ export default function HomePage() {
     }
   }
 
-  // Gestión exclusiva de Administrador: Eliminar categoría
   async function manejarEliminarCategoriaAdmin(catNombre: string) {
     if (!esAdminActivo) return;
     setMensajeAdminCategorias("");
@@ -2183,7 +2250,8 @@ export default function HomePage() {
   async function manejarSalirAlInicio() {
     setErrorAuth("");
     setAvisoSala("");
-    setMensajeSorteo("");
+    setModalRuletaAbierto(false);
+    setJuegoGanadorRuleta(null);
     setSalaActiva(null);
     setPanelConfigAbierto(false);
     setMostrarGestorCategoriasAdmin(false);
@@ -2311,7 +2379,6 @@ export default function HomePage() {
       };
 
       setAvisoSala("");
-      setMensajeSorteo("");
       setNombreNuevaSala("");
       setContrasenaNuevaSala("");
       setPestana("juegos");
@@ -2366,7 +2433,6 @@ export default function HomePage() {
       );
 
       setAvisoSala("");
-      setMensajeSorteo("");
       setNombreUnirseSala("");
       setContrasenaUnirseSala("");
       setVerClaveUnirseSala(false);
@@ -2623,31 +2689,6 @@ export default function HomePage() {
     }
   }
 
-  function sortearJuegoParaHoy() {
-    setAvisoSala("");
-    const candidatos =
-      juegosPendientes.length > 0 ? juegosPendientes : juegosJugados;
-
-    if (candidatos.length === 0) {
-      setMensajeSorteo(
-        "Agregá algún juego a Pendientes o al Catálogo para hacer el sorteo."
-      );
-      return;
-    }
-
-    const elegido = candidatos[Math.floor(Math.random() * candidatos.length)];
-
-    setPestana(elegido.pendiente ? "pendientes" : "juegos");
-    setBusqueda("");
-    setFiltroRapido("todos");
-    setJuegoSeleccionadoId(elegido.id);
-    setMensajeSorteo(
-      `Sorteo de hoy: tocó "${elegido.titulo}"${
-        elegido.pendiente ? " (desde Pendientes)" : ""
-      }.`
-    );
-  }
-
   const juegosJugados = useMemo(
     () => juegos.filter((j) => !j.pendiente),
     [juegos]
@@ -2662,6 +2703,95 @@ export default function HomePage() {
     () => juegos.filter((j) => Boolean(normalizarUrlSegura(j.imagenUrl))),
     [juegos]
   );
+
+  // Lista activa para la ruleta según modo ("pendientes" vs "todos")
+  const candidatosRuleta = useMemo(() => {
+    return modoRuletaActivo === "pendientes" ? juegosPendientes : juegos;
+  }, [modoRuletaActivo, juegosPendientes, juegos]);
+
+  function abrirModalRuleta(modo: ModoRuleta) {
+    if (timerRuletaRef.current) {
+      clearTimeout(timerRuletaRef.current);
+      timerRuletaRef.current = null;
+    }
+    setAvisoSala("");
+    setModoRuletaActivo(modo);
+    setGirandoRuleta(false);
+    setJuegoGanadorRuleta(null);
+    setModalRuletaAbierto(true);
+  }
+
+  function girarRuletaAnimada() {
+    if (girandoRuleta || candidatosRuleta.length === 0) return;
+
+    const total = candidatosRuleta.length;
+    const indiceGanador = Math.floor(Math.random() * total);
+    const elegido = candidatosRuleta[indiceGanador];
+
+    const anguloPorGajo = 360 / total;
+    // Centro del gajo ganador medido desde las 12 en punto (0°) en sentido horario
+    const centroGajoDeg = indiceGanador * anguloPorGajo + anguloPorGajo / 2;
+    // Ángulo objetivo para que centroGajoDeg quede exactamente bajo la flecha superior (0° / 360°)
+    const objetivoModulo = (360 - (centroGajoDeg % 360) + 360) % 360;
+    const actualModulo = ((rotacionRuletaDeg % 360) + 360) % 360;
+    const delta = (objetivoModulo - actualModulo + 360) % 360;
+
+    // 6 vueltas completas + ajuste exacto al centro del gajo ganador
+    const nuevaRotacion = rotacionRuletaDeg + 360 * 6 + delta;
+
+    setJuegoGanadorRuleta(null);
+    setGirandoRuleta(true);
+    setRotacionRuletaDeg(nuevaRotacion);
+
+    if (timerRuletaRef.current) {
+      clearTimeout(timerRuletaRef.current);
+    }
+
+    timerRuletaRef.current = setTimeout(() => {
+      setGirandoRuleta(false);
+      setJuegoGanadorRuleta(elegido);
+      if (salaActiva) {
+        registrarActividadSala(
+          salaActiva.id,
+          `giró la ruleta (${
+            modoRuletaActivo === "pendientes" ? "Pendientes" : "Todos"
+          }) y salió "${elegido.titulo}"`
+        );
+      }
+    }, 4300);
+  }
+
+  function irAlJuegoGanador(juego: JuegoRoblox) {
+    const miCal = juego.calificaciones[nombreUsuarioActual];
+    setPuntajeMioDraft((prev) => ({
+      ...prev,
+      [juego.id]: miCal?.puntaje ?? 0,
+    }));
+    setOpinionMiaDraft((prev) => ({
+      ...prev,
+      [juego.id]: miCal?.opinion ?? "",
+    }));
+    setImagenesEdicionDraft((prev) => ({
+      ...prev,
+      [juego.id]: juego.imagenUrl,
+    }));
+    setGenerosEdicionDraft((prev) => ({
+      ...prev,
+      [juego.id]: juego.genero,
+    }));
+    setPlaceIdsEdicionDraft((prev) => ({
+      ...prev,
+      [juego.id]: juego.placeId,
+    }));
+    setMostrarDesplegableCategoriasEditar(false);
+
+    setModalRuletaAbierto(false);
+    setJuegoGanadorRuleta(null);
+    setPestana(juego.pendiente ? "pendientes" : "juegos");
+    setBusqueda("");
+    setFiltroRapido("todos");
+    setJuegoSeleccionadoId(juego.id);
+  }
 
   const rankingOrdenado = useMemo(() => {
     return [...juegosJugados]
@@ -2736,6 +2866,130 @@ export default function HomePage() {
       promediosPorJugador,
     };
   }, [juegos, juegosJugados, juegosPendientes]);
+
+  // Cálculo automático de Retos / Logros de la sala
+  const logrosSala: LogroSala[] = useMemo(() => {
+    const totalJugados = juegosJugados.length;
+    const totalSala = juegos.length;
+
+    let totalResenasEscritas = 0;
+    let juegosCincoEstrellas = 0;
+    let coincidenciasExactas = 0;
+    const categoriasUnicas = new Set<string>();
+
+    for (const j of juegos) {
+      for (const cat of separarCategorias(j.genero)) {
+        const clave = claveCategoria(cat);
+        if (clave && clave !== "general") {
+          categoriasUnicas.add(clave);
+        }
+      }
+
+      const calificacionesArr = Object.values(j.calificaciones);
+      for (const c of calificacionesArr) {
+        if (c.opinion.trim().length > 0) {
+          totalResenasEscritas += 1;
+        }
+      }
+
+      const prom = calcularPromedioGrupal(j.calificaciones);
+      if (!j.pendiente && prom !== null && prom >= 4.8) {
+        juegosCincoEstrellas += 1;
+      }
+
+      const votosPositivos = calificacionesArr.filter((c) => c.puntaje > 0);
+      if (votosPositivos.length >= 2) {
+        const primerPuntaje = votosPositivos[0].puntaje;
+        if (votosPositivos.every((v) => v.puntaje === primerPuntaje)) {
+          coincidenciasExactas += 1;
+        }
+      }
+    }
+
+    const definiciones: Array<{
+      id: string;
+      icono: string;
+      titulo: string;
+      descripcion: string;
+      actual: number;
+      meta: number;
+    }> = [
+      {
+        id: "primer-recuerdo",
+        icono: "🎮",
+        titulo: "Primer Recuerdo",
+        descripcion: "Registrar y completar el primer juego juntos en la sala.",
+        actual: Math.min(totalJugados, 1),
+        meta: 1,
+      },
+      {
+        id: "exploradores",
+        icono: "🧭",
+        titulo: "Exploradores",
+        descripcion: "Llegar a 10 juegos jugados en la sala.",
+        actual: Math.min(totalJugados, 10),
+        meta: 10,
+      },
+      {
+        id: "maraton-gamer",
+        icono: "🚀",
+        titulo: "Maratón Gamer",
+        descripcion: "Completar 25 juegos jugados en pareja.",
+        actual: Math.min(totalJugados, 25),
+        meta: 25,
+      },
+      {
+        id: "criticos-exigentes",
+        icono: "✍️",
+        titulo: "Críticos Exigentes",
+        descripcion: "Dejar 15 reseñas o recuerdos escritos en los juegos.",
+        actual: Math.min(totalResenasEscritas, 15),
+        meta: 15,
+      },
+      {
+        id: "todoterreno",
+        icono: "🌈",
+        titulo: "Todoterreno",
+        descripcion: "Probar o cargar juegos de 5 categorías distintas.",
+        actual: Math.min(categoriasUnicas.size, 5),
+        meta: 5,
+      },
+      {
+        id: "coleccionistas",
+        icono: "📚",
+        titulo: "Coleccionistas",
+        descripcion: "Tener 20 juegos cargados entre jugados y pendientes.",
+        actual: Math.min(totalSala, 20),
+        meta: 20,
+      },
+      {
+        id: "obras-maestras",
+        icono: "👑",
+        titulo: "Salón de la Fama",
+        descripcion: "Tener 3 juegos jugados con promedio perfecto (★ 4.8+).",
+        actual: Math.min(juegosCincoEstrellas, 3),
+        meta: 3,
+      },
+      {
+        id: "alma-gemela",
+        icono: "💞",
+        titulo: "Misma Sintonía",
+        descripcion: "Coincidir exactamente en el puntaje en 5 juegos.",
+        actual: Math.min(coincidenciasExactas, 5),
+        meta: 5,
+      },
+    ];
+
+    return definiciones.map((d) => ({
+      ...d,
+      desbloqueado: d.actual >= d.meta,
+    }));
+  }, [juegos, juegosJugados]);
+
+  const logrosDesbloqueadosCount = useMemo(
+    () => logrosSala.filter((l) => l.desbloqueado).length,
+    [logrosSala]
+  );
 
   const listaParaMostrar = useMemo(() => {
     let base: JuegoRoblox[] = [];
@@ -2833,6 +3087,369 @@ export default function HomePage() {
     ? "bg-slate-800/70 border-slate-700/80 text-slate-200"
     : "bg-purple-50/55 border-purple-100 text-slate-700";
 
+  // Modal de Ruleta Visual (Pendientes y Todos los juegos)
+  const modalRuleta = modalRuletaAbierto && (
+    <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+      <style>{`
+        @keyframes caerPapelito {
+          0% {
+            transform: translateY(-18px) rotate(0deg) scale(0.8);
+            opacity: 0;
+          }
+          15% {
+            opacity: 1;
+          }
+          100% {
+            transform: translateY(270px) rotate(540deg) scale(1.15);
+            opacity: 0;
+          }
+        }
+        @keyframes destelloGanador {
+          0%, 100% {
+            transform: scale(1);
+          }
+          50% {
+            transform: scale(1.03);
+          }
+        }
+      `}</style>
+
+      <div
+        className={`relative w-full max-w-2xl rounded-3xl border shadow-2xl p-5 sm:p-7 space-y-5 max-h-[92vh] overflow-y-auto ${
+          esOscuro
+            ? "bg-slate-900 border-slate-700 text-slate-100"
+            : "bg-white border-purple-100 text-slate-800"
+        }`}
+      >
+        {/* Cabecera del modal de ruleta */}
+        <div className="flex items-start justify-between gap-3 border-b border-slate-200/20 pb-4">
+          <div>
+            <p
+              className={`text-xs font-extrabold uppercase tracking-wider ${
+                esOscuro
+                  ? acentoActual.textoAcentoOscuro
+                  : acentoActual.textoAcentoClaro
+              }`}
+            >
+              🎲 Ruleta Aleatoria de la Sala
+            </p>
+            <h2 className="text-xl sm:text-2xl font-extrabold mt-0.5">
+              ¿A qué jugamos hoy?
+            </h2>
+            <p className="text-xs opacity-75 mt-0.5">
+              Elegí si querés sortear solo entre los juegos Pendientes o entre
+              Todos los juegos de la sala.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (timerRuletaRef.current) clearTimeout(timerRuletaRef.current);
+              setGirandoRuleta(false);
+              setModalRuletaAbierto(false);
+            }}
+            className="rounded-xl px-2.5 py-1.5 text-xs font-bold opacity-70 hover:opacity-100 border border-slate-300/30"
+          >
+            ✕
+          </button>
+        </div>
+
+        {/* Selector de modo: Pendientes vs Todos los juegos */}
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            disabled={girandoRuleta}
+            onClick={() => {
+              setModoRuletaActivo("pendientes");
+              setJuegoGanadorRuleta(null);
+            }}
+            className={`rounded-2xl border py-2.5 px-3 text-xs sm:text-sm font-extrabold transition-all disabled:opacity-50 ${
+              modoRuletaActivo === "pendientes"
+                ? "bg-gradient-to-r from-purple-600 via-pink-500 to-rose-500 text-white border-transparent shadow-sm"
+                : `${superficieSub} opacity-80 hover:opacity-100`
+            }`}
+          >
+            ⏳ Solo Pendientes ({juegosPendientes.length})
+          </button>
+
+          <button
+            type="button"
+            disabled={girandoRuleta}
+            onClick={() => {
+              setModoRuletaActivo("todos");
+              setJuegoGanadorRuleta(null);
+            }}
+            className={`rounded-2xl border py-2.5 px-3 text-xs sm:text-sm font-extrabold transition-all disabled:opacity-50 ${
+              modoRuletaActivo === "todos"
+                ? "bg-gradient-to-r from-blue-600 via-sky-500 to-emerald-500 text-white border-transparent shadow-sm"
+                : `${superficieSub} opacity-80 hover:opacity-100`
+            }`}
+          >
+            🎮 Todos los juegos ({juegos.length})
+          </button>
+        </div>
+
+        {/* Leyenda de los 5 colores */}
+        <div className="flex items-center justify-center gap-2 flex-wrap">
+          {PALETA_RULETA_5_COLORES.map((c) => (
+            <span
+              key={c.id}
+              className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-slate-300/25"
+            >
+              <span
+                className="w-2.5 h-2.5 rounded-full"
+                style={{ backgroundColor: c.hex }}
+              />
+              <span>{c.nombre}</span>
+            </span>
+          ))}
+        </div>
+
+        {candidatosRuleta.length === 0 ? (
+          <div
+            className={`rounded-2xl border border-dashed p-8 text-center text-sm ${superficieSub}`}
+          >
+            {modoRuletaActivo === "pendientes"
+              ? "No hay juegos en Pendientes todavía. Agregá alguno o cambiá a 'Todos los juegos'."
+              : "Todavía no hay juegos cargados en esta sala."}
+          </div>
+        ) : (
+          <div className="space-y-5">
+            {/* Contenedor de la Ruleta SVG + Flecha superior */}
+            <div className="relative flex flex-col items-center justify-center pt-3">
+              {/* Flecha indicadora superior */}
+              <div
+                aria-hidden="true"
+                className="z-20 -mb-3 flex flex-col items-center drop-shadow-md"
+              >
+                <div className="w-0 h-0 border-l-[14px] border-l-transparent border-r-[14px] border-r-transparent border-t-[24px] border-t-amber-400" />
+              </div>
+
+              {/* Disco giratorio */}
+              <div className="relative w-72 h-72 sm:w-80 sm:h-80 rounded-full p-2 bg-gradient-to-tr from-purple-600 via-pink-500 via-blue-600 via-emerald-500 to-sky-400 shadow-xl">
+                <svg
+                  viewBox="0 0 320 320"
+                  className="w-full h-full rounded-full overflow-hidden"
+                  style={{
+                    transform: `rotate(${rotacionRuletaDeg}deg)`,
+                    transition: girandoRuleta
+                      ? "transform 4.2s cubic-bezier(0.12, 0.85, 0.18, 1)"
+                      : "none",
+                  }}
+                >
+                  {candidatosRuleta.map((juego, idx) => {
+                    const total = candidatosRuleta.length;
+                    const angulo = 360 / total;
+                    const inicio = idx * angulo;
+                    const fin = (idx + 1) * angulo;
+                    const medio = inicio + angulo / 2;
+                    const colorGajo =
+                      PALETA_RULETA_5_COLORES[
+                        idx % PALETA_RULETA_5_COLORES.length
+                      ];
+
+                    // Si hay 1 solo juego, dibujar círculo completo
+                    if (total === 1) {
+                      return (
+                        <g key={juego.id}>
+                          <circle
+                            cx={160}
+                            cy={160}
+                            r={156}
+                            fill={colorGajo.hex}
+                          />
+                          <text
+                            x={160}
+                            y={95}
+                            fill="#ffffff"
+                            fontSize="14"
+                            fontWeight="800"
+                            textAnchor="middle"
+                          >
+                            {juego.titulo.slice(0, 22)}
+                          </text>
+                        </g>
+                      );
+                    }
+
+                    const pathD = calcularCoordenadasSectorSVG(
+                      160,
+                      160,
+                      156,
+                      inicio,
+                      fin
+                    );
+                    const radTexto = ((medio - 90) * Math.PI) / 180;
+                    const radioTexto = total > 14 ? 104 : 98;
+                    const tx = 160 + radioTexto * Math.cos(radTexto);
+                    const ty = 160 + radioTexto * Math.sin(radTexto);
+                    const maxChars =
+                      total <= 6 ? 16 : total <= 12 ? 12 : total <= 20 ? 9 : 7;
+                    const etiquetaCorta =
+                      juego.titulo.length > maxChars
+                        ? `${juego.titulo.slice(0, maxChars - 1)}…`
+                        : juego.titulo;
+                    const fontSize =
+                      total <= 6 ? 12 : total <= 12 ? 10.5 : total <= 20 ? 9 : 7.5;
+
+                    return (
+                      <g key={juego.id}>
+                        <path
+                          d={pathD}
+                          fill={colorGajo.hex}
+                          stroke="#ffffff"
+                          strokeWidth={total > 24 ? "0.8" : "1.6"}
+                        />
+                        <text
+                          x={tx}
+                          y={ty}
+                          fill="#ffffff"
+                          fontSize={fontSize}
+                          fontWeight="800"
+                          textAnchor="middle"
+                          dominantBaseline="middle"
+                          transform={`rotate(${medio + 90}, ${tx}, ${ty})`}
+                        >
+                          {etiquetaCorta}
+                        </text>
+                      </g>
+                    );
+                  })}
+                </svg>
+
+                {/* Botón central para girar */}
+                <button
+                  type="button"
+                  disabled={girandoRuleta}
+                  onClick={girarRuletaAnimada}
+                  className="absolute inset-0 m-auto w-20 h-20 rounded-full bg-white text-slate-900 border-4 border-amber-400 shadow-lg font-extrabold text-xs uppercase tracking-wider flex flex-col items-center justify-center hover:scale-105 active:scale-95 transition-transform disabled:opacity-80 cursor-pointer"
+                >
+                  <span>{girandoRuleta ? "..." : "GIRAR"}</span>
+                  <span className="text-[10px] font-bold text-purple-600">
+                    🎲
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {/* Tarjeta ampliada del juego ganador con papelitos / fuegos artificiales */}
+            {juegoGanadorRuleta && (
+              <div
+                style={{ animation: "destelloGanador 1.4s ease-in-out 2" }}
+                className="relative overflow-hidden rounded-3xl border-2 border-amber-400 bg-gradient-to-br from-purple-600/20 via-pink-500/20 to-sky-500/20 p-5 shadow-xl space-y-4"
+              >
+                {/* Capa de papelitos / fuegos artificiales animados */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 overflow-hidden"
+                >
+                  {PARTICULAS_CELEBRACION.map((p, i) => (
+                    <span
+                      key={i}
+                      style={{
+                        left: p.left,
+                        top: "-10px",
+                        color: p.color,
+                        animation: `caerPapelito ${p.dur} ease-out ${p.delay} infinite`,
+                      }}
+                      className="absolute text-lg font-extrabold select-none"
+                    >
+                      {p.forma}
+                    </span>
+                  ))}
+                </div>
+
+                <div className="relative z-10 flex flex-col sm:flex-row items-center gap-4">
+                  {normalizarUrlSegura(juegoGanadorRuleta.imagenUrl) ? (
+                    <img
+                      src={normalizarUrlSegura(juegoGanadorRuleta.imagenUrl)}
+                      alt={juegoGanadorRuleta.titulo}
+                      className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl object-cover border-2 border-white/80 shadow-md shrink-0"
+                    />
+                  ) : (
+                    <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl bg-gradient-to-br from-purple-600 to-pink-500 text-white flex items-center justify-center text-3xl font-extrabold shrink-0">
+                      🎮
+                    </div>
+                  )}
+
+                  <div className="flex-1 text-center sm:text-left space-y-1.5 min-w-0">
+                    <span className="inline-block rounded-full bg-amber-400 text-slate-950 px-3 py-0.5 text-[11px] font-extrabold uppercase tracking-wider">
+                      🎉 ¡Juego Elegido!
+                    </span>
+                    <h3 className="text-2xl sm:text-3xl font-extrabold leading-tight">
+                      {juegoGanadorRuleta.titulo}
+                    </h3>
+                    <p className="text-xs font-semibold opacity-80">
+                      {juegoGanadorRuleta.genero} ·{" "}
+                      {juegoGanadorRuleta.pendiente
+                        ? "En Pendientes"
+                        : "Ya jugado"}
+                    </p>
+
+                    <div className="pt-2 flex items-center justify-center sm:justify-start gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => irAlJuegoGanador(juegoGanadorRuleta)}
+                        className={`rounded-xl px-4 py-2 text-xs sm:text-sm font-extrabold shadow-sm ${acentoActual.botonPrimario}`}
+                      >
+                        Ir al juego en la sala →
+                      </button>
+
+                      {construirUrlRoblox(juegoGanadorRuleta.placeId) && (
+                        <a
+                          href={construirUrlRoblox(juegoGanadorRuleta.placeId)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 text-xs sm:text-sm font-extrabold shadow-sm"
+                        >
+                          ▶ Abrir en Roblox
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Lista de juegos incluidos en esta ruleta */}
+            <div className={`rounded-2xl border p-3.5 space-y-2 ${superficieSub}`}>
+              <div className="flex items-center justify-between text-xs font-bold">
+                <span>
+                  Juegos en esta ruleta ({candidatosRuleta.length}):
+                </span>
+                <button
+                  type="button"
+                  disabled={girandoRuleta}
+                  onClick={girarRuletaAnimada}
+                  className="underline font-extrabold disabled:opacity-50"
+                >
+                  {girandoRuleta ? "Girando..." : "Girar ahora"}
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                {candidatosRuleta.map((j, idx) => {
+                  const colorGajo =
+                    PALETA_RULETA_5_COLORES[
+                      idx % PALETA_RULETA_5_COLORES.length
+                    ];
+                  return (
+                    <span
+                      key={j.id}
+                      style={{ backgroundColor: colorGajo.hex }}
+                      className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white"
+                    >
+                      <span>{j.titulo}</span>
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
   // Modal exclusivo de Administrador para agregar, modificar y eliminar categorías
   const modalCategoriasAdmin = esAdminActivo && mostrarGestorCategoriasAdmin && (
     <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
@@ -2870,7 +3487,6 @@ export default function HomePage() {
           </button>
         </div>
 
-        {/* Formulario para agregar nueva categoría */}
         <form
           onSubmit={manejarAgregarCategoriaAdmin}
           className={`rounded-2xl border p-4 space-y-2.5 ${superficieSub}`}
@@ -2900,7 +3516,6 @@ export default function HomePage() {
           </div>
         </form>
 
-        {/* Formulario para modificar una categoría seleccionada */}
         {categoriaAEditarClave && (
           <form
             onSubmit={manejarModificarCategoriaAdmin}
@@ -2954,7 +3569,6 @@ export default function HomePage() {
           </p>
         )}
 
-        {/* Listado de categorías disponibles con botones para editar (✎) y eliminar (✕) */}
         <div className="space-y-2">
           <p className="text-xs font-bold opacity-75">
             Tocá ✎ para modificar o ✕ para eliminar una categoría:
@@ -3467,7 +4081,6 @@ export default function HomePage() {
               </button>
             </div>
 
-            {/* Acceso exclusivo Administrador bien abajo */}
             <div className="pt-3 border-t border-slate-200/30">
               {!mostrarInputAdmin ? (
                 <button
@@ -3882,7 +4495,6 @@ export default function HomePage() {
                           onClick={() => {
                             if (puedeGestionarSala) {
                               setAvisoSala("");
-                              setMensajeSorteo("");
                               setPestana("juegos");
                               setSalaActiva(sala);
                             } else {
@@ -3943,6 +4555,7 @@ export default function HomePage() {
     <main className={`min-h-screen ${fondoApp} ${claseTamanoBase} pb-14`}>
       {modalConfiguracion}
       {modalCategoriasAdmin}
+      {modalRuleta}
 
       <div className="max-w-6xl mx-auto px-3 sm:px-8 pt-5 sm:pt-6 space-y-5">
         <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -4040,14 +4653,13 @@ export default function HomePage() {
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
+              {/* Ruleta con TODOS los juegos (Pendientes + Jugados) */}
               <button
                 type="button"
-                onClick={sortearJuegoParaHoy}
-                className={`rounded-full border px-3.5 py-2 text-xs sm:text-sm font-bold transition-all ${
-                  esOscuro ? acentoActual.pillOscuro : acentoActual.pillClaro
-                }`}
+                onClick={() => abrirModalRuleta("todos")}
+                className="rounded-full bg-gradient-to-r from-purple-600 via-pink-500 to-sky-500 hover:brightness-105 text-white px-3.5 py-2 text-xs sm:text-sm font-extrabold shadow-xs transition-all"
               >
-                🎲 ¿A qué jugamos hoy?
+                🎲 Ruleta: Todos ({juegos.length})
               </button>
 
               <button
@@ -4081,7 +4693,6 @@ export default function HomePage() {
                 type="button"
                 onClick={() => {
                   setAvisoSala("");
-                  setMensajeSorteo("");
                   setSalaActiva(null);
                 }}
                 className={`rounded-xl border px-3 py-2 text-xs font-semibold ${superficieSub}`}
@@ -4105,9 +4716,14 @@ export default function HomePage() {
                 ["juegos", "Catálogo de Juegos", juegosJugados.length],
                 ["ranking", "Ranking General", rankingOrdenado.length],
                 ["estadisticas", "Estadísticas", null],
+                [
+                  "logros",
+                  "🏆 Logros",
+                  `${logrosDesbloqueadosCount}/${logrosSala.length}`,
+                ],
                 ["pendientes", "Juegos Pendientes", juegosPendientes.length],
                 ["galeria", "Galería de Capturas", juegosConImagen.length],
-              ] as Array<[PestanaActiva, string, number | null]>
+              ] as Array<[PestanaActiva, string, number | string | null]>
             ).map(([idPestana, etiqueta, contador]) => {
               const activa = pestana === idPestana;
               return (
@@ -4136,19 +4752,27 @@ export default function HomePage() {
           </nav>
         </header>
 
-        {mensajeSorteo && (
+        {/* Banner dedicado dentro de la pestaña Juegos Pendientes para abrir su Ruleta */}
+        {pestana === "pendientes" && (
           <div
-            className={`rounded-2xl border px-4 py-3 text-xs sm:text-sm font-bold flex items-center justify-between gap-3 ${
-              esOscuro ? acentoActual.pillOscuro : acentoActual.pillClaro
-            }`}
+            className={`rounded-3xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${superficieCard}`}
           >
-            <span>🎲 {mensajeSorteo}</span>
+            <div>
+              <h2 className="text-base sm:text-lg font-extrabold">
+                ⏳ Ruleta de Juegos Pendientes
+              </h2>
+              <p className="text-xs opacity-75 mt-0.5">
+                ¿No saben cuál de sus {juegosPendientes.length} juegos
+                pendientes estrenar hoy? Hagan girar la ruleta con los colores
+                de la sala.
+              </p>
+            </div>
             <button
               type="button"
-              onClick={() => setMensajeSorteo("")}
-              className="text-xs font-extrabold underline shrink-0"
+              onClick={() => abrirModalRuleta("pendientes")}
+              className="rounded-2xl bg-gradient-to-r from-purple-600 via-pink-500 to-rose-500 hover:brightness-105 text-white px-4 py-2.5 text-xs sm:text-sm font-extrabold shadow-sm shrink-0"
             >
-              Cerrar
+              🎲 Girar ruleta de Pendientes ({juegosPendientes.length})
             </button>
           </div>
         )}
@@ -4166,7 +4790,7 @@ export default function HomePage() {
           </div>
         )}
 
-        {pestana !== "estadisticas" && (
+        {pestana !== "estadisticas" && pestana !== "logros" && (
           <div
             className={`rounded-2xl border shadow-xs p-3 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 ${superficieCard}`}
           >
@@ -4236,284 +4860,393 @@ export default function HomePage() {
           </div>
         )}
 
-        {mostrarFormJuego && pestana !== "estadisticas" && (
-          <section
-            className={`rounded-3xl border shadow-xs p-4 sm:p-6 space-y-4 ${superficieCard}`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-extrabold uppercase tracking-wider opacity-85">
-                Agregar juego a &ldquo;{salaActiva.nombre}&rdquo;
-              </h2>
-              <button
-                type="button"
-                onClick={() => {
-                  setMostrarFormJuego(false);
-                  setMostrarDesplegableCategorias(false);
-                }}
-                className="text-xs font-semibold opacity-65 hover:opacity-100"
-              >
-                Ocultar
-              </button>
-            </div>
-
-            <div className={`rounded-2xl border p-3.5 space-y-2.5 ${superficieSub}`}>
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <label className="text-xs font-bold">
-                  Buscar en el catálogo ({catalogoCompleto.length} juegos)
-                </label>
-                {busquedaCatalogo && (
-                  <button
-                    type="button"
-                    onClick={() => setBusquedaCatalogo("")}
-                    className="text-[11px] font-semibold underline"
-                  >
-                    Limpiar filtro
-                  </button>
-                )}
-              </div>
-
-              <input
-                type="text"
-                value={busquedaCatalogo}
-                onChange={(e) => setBusquedaCatalogo(e.target.value)}
-                placeholder="Escribí un juego o categoría (ej: Brookhaven, Doors, Terror, Moda)..."
-                className={`w-full rounded-xl px-3 py-2 border text-xs sm:text-sm focus:outline-none ${
-                  esOscuro
-                    ? "bg-slate-900 border-slate-700 text-white"
-                    : "bg-white border-slate-200 text-slate-800"
-                }`}
-              />
-
-              <div className="flex flex-wrap gap-1.5">
-                {sugerenciasCatalogo.map((juegoCat) => (
-                  <button
-                    key={juegoCat.id}
-                    type="button"
-                    onClick={() => seleccionarJuegoDelCatalogo(juegoCat)}
-                    className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-semibold transition-colors ${
-                      esOscuro
-                        ? "bg-slate-900/90 border-slate-700 hover:bg-slate-800"
-                        : "bg-white border-slate-200 hover:bg-purple-50"
-                    }`}
-                  >
-                    <span>{juegoCat.titulo}</span>
-                    <span className="text-[10px] opacity-60">
-                      · {juegoCat.categoria}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <form
-              ref={formAgregarRef}
-              onSubmit={manejarCrearJuego}
-              className="space-y-3"
+        {mostrarFormJuego &&
+          pestana !== "estadisticas" &&
+          pestana !== "logros" && (
+            <section
+              className={`rounded-3xl border shadow-xs p-4 sm:p-6 space-y-4 ${superficieCard}`}
             >
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold mb-1">
-                    Título del juego
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-extrabold uppercase tracking-wider opacity-85">
+                  Agregar juego a &ldquo;{salaActiva.nombre}&rdquo;
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMostrarFormJuego(false);
+                    setMostrarDesplegableCategorias(false);
+                  }}
+                  className="text-xs font-semibold opacity-65 hover:opacity-100"
+                >
+                  Ocultar
+                </button>
+              </div>
+
+              <div
+                className={`rounded-2xl border p-3.5 space-y-2.5 ${superficieSub}`}
+              >
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <label className="text-xs font-bold">
+                    Buscar en el catálogo ({catalogoCompleto.length} juegos)
                   </label>
-                  <input
-                    ref={tituloInputRef}
-                    type="text"
-                    value={nuevoTitulo}
-                    onChange={(e) => setNuevoTitulo(e.target.value)}
-                    placeholder="Nombre del juego"
-                    className={`w-full rounded-xl px-3 py-2 border text-sm focus:outline-none ${
-                      esOscuro
-                        ? "bg-slate-800 border-slate-700 text-white"
-                        : "bg-slate-50 border-slate-200 text-slate-800"
-                    }`}
-                  />
-                </div>
-
-                {/* Selector multi-categoría (solo categorías individuales sin barras) */}
-                <div className="relative" ref={selectorCatNuevoRef}>
-                  <div className="flex items-center justify-between gap-1 mb-1">
-                    <label className="block text-xs font-semibold">
-                      Categoría o género
-                    </label>
-                    {categoriasSeleccionadasNuevo.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setCategoriasSeleccionadasNuevo([])}
-                        className="text-[11px] font-bold opacity-70 hover:opacity-100 underline"
-                      >
-                        Limpiar
-                      </button>
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setMostrarDesplegableCategorias((prev) => !prev)
-                    }
-                    className={`w-full rounded-xl px-3 py-2 border text-sm text-left flex items-center justify-between gap-2 focus:outline-none ${
-                      esOscuro
-                        ? "bg-slate-800 border-slate-700 text-white"
-                        : "bg-slate-50 border-slate-200 text-slate-800"
-                    }`}
-                  >
-                    <span className="truncate">
-                      {categoriasSeleccionadasNuevo.length > 0
-                        ? unirCategoriasConBarras(categoriasSeleccionadasNuevo)
-                        : "Elegí una o varias..."}
-                    </span>
-                    <span className="text-xs opacity-65 shrink-0">
-                      {mostrarDesplegableCategorias ? "▲" : "▼"}
-                    </span>
-                  </button>
-
-                  {mostrarDesplegableCategorias && (
-                    <div
-                      className={`absolute z-30 left-0 right-0 mt-1 rounded-2xl border p-2.5 shadow-xl space-y-2 ${
-                        esOscuro
-                          ? "bg-slate-900 border-slate-700 text-slate-100"
-                          : "bg-white border-purple-100 text-slate-800"
-                      }`}
+                  {busquedaCatalogo && (
+                    <button
+                      type="button"
+                      onClick={() => setBusquedaCatalogo("")}
+                      className="text-[11px] font-semibold underline"
                     >
-                      <input
-                        type="text"
-                        value={filtroCategoriasNuevo}
-                        onChange={(e) =>
-                          setFiltroCategoriasNuevo(e.target.value)
-                        }
-                        placeholder="Filtrar categoría..."
-                        className={`w-full rounded-xl px-2.5 py-1.5 border text-xs focus:outline-none ${
-                          esOscuro
-                            ? "bg-slate-800 border-slate-700 text-white"
-                            : "bg-slate-50 border-slate-200 text-slate-800"
-                        }`}
-                      />
-
-                      <div className="max-h-44 overflow-y-auto flex flex-wrap gap-1.5 pr-0.5">
-                        {categoriasFiltradasNuevo.map((cat) => {
-                          const activa = categoriasSeleccionadasNuevo.some(
-                            (c) => claveCategoria(c) === claveCategoria(cat)
-                          );
-                          return (
-                            <button
-                              key={cat}
-                              type="button"
-                              onClick={() => alternarCategoriaNuevo(cat)}
-                              className={`rounded-xl px-2.5 py-1 text-xs font-bold border transition-all ${
-                                activa
-                                  ? acentoActual.botonPrimario
-                                  : esOscuro
-                                    ? "bg-slate-800/90 border-slate-700 text-slate-200 hover:bg-slate-800"
-                                    : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-purple-50"
-                              }`}
-                            >
-                              {activa ? `✓ ${cat}` : cat}
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      <div className="flex items-center justify-between pt-1 border-t border-slate-200/20">
-                        <span className="text-[11px] opacity-70 truncate">
-                          {categoriasSeleccionadasNuevo.length > 0
-                            ? `Vista: ${unirCategoriasConBarras(categoriasSeleccionadasNuevo)}`
-                            : "Sin seleccionar (usará General)"}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setMostrarDesplegableCategorias(false)}
-                          className="text-xs font-extrabold underline shrink-0 ml-2"
-                        >
-                          Listo
-                        </button>
-                      </div>
-                    </div>
+                      Limpiar filtro
+                    </button>
                   )}
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold mb-1">
-                    Place ID de Roblox (opcional)
-                  </label>
-                  <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  value={busquedaCatalogo}
+                  onChange={(e) => setBusquedaCatalogo(e.target.value)}
+                  placeholder="Escribí un juego o categoría (ej: Brookhaven, Doors, Terror, Moda)..."
+                  className={`w-full rounded-xl px-3 py-2 border text-xs sm:text-sm focus:outline-none ${
+                    esOscuro
+                      ? "bg-slate-900 border-slate-700 text-white"
+                      : "bg-white border-slate-200 text-slate-800"
+                  }`}
+                />
+
+                <div className="flex flex-wrap gap-1.5">
+                  {sugerenciasCatalogo.map((juegoCat) => (
+                    <button
+                      key={juegoCat.id}
+                      type="button"
+                      onClick={() => seleccionarJuegoDelCatalogo(juegoCat)}
+                      className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                        esOscuro
+                          ? "bg-slate-900/90 border-slate-700 hover:bg-slate-800"
+                          : "bg-white border-slate-200 hover:bg-purple-50"
+                      }`}
+                    >
+                      <span>{juegoCat.titulo}</span>
+                      <span className="text-[10px] opacity-60">
+                        · {juegoCat.categoria}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <form
+                ref={formAgregarRef}
+                onSubmit={manejarCrearJuego}
+                className="space-y-3"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">
+                      Título del juego
+                    </label>
                     <input
+                      ref={tituloInputRef}
                       type="text"
-                      value={placeIdConsulta}
-                      onChange={(e) => setPlaceIdConsulta(e.target.value)}
-                      placeholder="Ej: 4924922222 o URL"
+                      value={nuevoTitulo}
+                      onChange={(e) => setNuevoTitulo(e.target.value)}
+                      placeholder="Nombre del juego"
                       className={`w-full rounded-xl px-3 py-2 border text-sm focus:outline-none ${
                         esOscuro
                           ? "bg-slate-800 border-slate-700 text-white"
                           : "bg-slate-50 border-slate-200 text-slate-800"
                       }`}
                     />
+                  </div>
+
+                  <div className="relative" ref={selectorCatNuevoRef}>
+                    <div className="flex items-center justify-between gap-1 mb-1">
+                      <label className="block text-xs font-semibold">
+                        Categoría o género
+                      </label>
+                      {categoriasSeleccionadasNuevo.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setCategoriasSeleccionadasNuevo([])}
+                          className="text-[11px] font-bold opacity-70 hover:opacity-100 underline"
+                        >
+                          Limpiar
+                        </button>
+                      )}
+                    </div>
+
                     <button
                       type="button"
-                      disabled={buscandoPortada}
-                      onClick={manejarBuscarPortadaManual}
-                      className={`px-2.5 py-2 rounded-xl border text-xs font-bold shrink-0 disabled:opacity-50 ${superficieSub}`}
+                      onClick={() =>
+                        setMostrarDesplegableCategorias((prev) => !prev)
+                      }
+                      className={`w-full rounded-xl px-3 py-2 border text-sm text-left flex items-center justify-between gap-2 focus:outline-none ${
+                        esOscuro
+                          ? "bg-slate-800 border-slate-700 text-white"
+                          : "bg-slate-50 border-slate-200 text-slate-800"
+                      }`}
                     >
-                      {buscandoPortada ? "..." : "Portada"}
+                      <span className="truncate">
+                        {categoriasSeleccionadasNuevo.length > 0
+                          ? unirCategoriasConBarras(
+                              categoriasSeleccionadasNuevo
+                            )
+                          : "Elegí una o varias..."}
+                      </span>
+                      <span className="text-xs opacity-65 shrink-0">
+                        {mostrarDesplegableCategorias ? "▲" : "▼"}
+                      </span>
                     </button>
+
+                    {mostrarDesplegableCategorias && (
+                      <div
+                        className={`absolute z-30 left-0 right-0 mt-1 rounded-2xl border p-2.5 shadow-xl space-y-2 ${
+                          esOscuro
+                            ? "bg-slate-900 border-slate-700 text-slate-100"
+                            : "bg-white border-purple-100 text-slate-800"
+                        }`}
+                      >
+                        <input
+                          type="text"
+                          value={filtroCategoriasNuevo}
+                          onChange={(e) =>
+                            setFiltroCategoriasNuevo(e.target.value)
+                          }
+                          placeholder="Filtrar categoría..."
+                          className={`w-full rounded-xl px-2.5 py-1.5 border text-xs focus:outline-none ${
+                            esOscuro
+                              ? "bg-slate-800 border-slate-700 text-white"
+                              : "bg-slate-50 border-slate-200 text-slate-800"
+                          }`}
+                        />
+
+                        <div className="max-h-44 overflow-y-auto flex flex-wrap gap-1.5 pr-0.5">
+                          {categoriasFiltradasNuevo.map((cat) => {
+                            const activa = categoriasSeleccionadasNuevo.some(
+                              (c) => claveCategoria(c) === claveCategoria(cat)
+                            );
+                            return (
+                              <button
+                                key={cat}
+                                type="button"
+                                onClick={() => alternarCategoriaNuevo(cat)}
+                                className={`rounded-xl px-2.5 py-1 text-xs font-bold border transition-all ${
+                                  activa
+                                    ? acentoActual.botonPrimario
+                                    : esOscuro
+                                      ? "bg-slate-800/90 border-slate-700 text-slate-200 hover:bg-slate-800"
+                                      : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-purple-50"
+                                }`}
+                              >
+                                {activa ? `✓ ${cat}` : cat}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div className="flex items-center justify-between pt-1 border-t border-slate-200/20">
+                          <span className="text-[11px] opacity-70 truncate">
+                            {categoriasSeleccionadasNuevo.length > 0
+                              ? `Vista: ${unirCategoriasConBarras(categoriasSeleccionadasNuevo)}`
+                              : "Sin seleccionar (usará General)"}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setMostrarDesplegableCategorias(false)
+                            }
+                            className="text-xs font-extrabold underline shrink-0 ml-2"
+                          >
+                            Listo
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">
+                      Place ID de Roblox (opcional)
+                    </label>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={placeIdConsulta}
+                        onChange={(e) => setPlaceIdConsulta(e.target.value)}
+                        placeholder="Ej: 4924922222 o URL"
+                        className={`w-full rounded-xl px-3 py-2 border text-sm focus:outline-none ${
+                          esOscuro
+                            ? "bg-slate-800 border-slate-700 text-white"
+                            : "bg-slate-50 border-slate-200 text-slate-800"
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        disabled={buscandoPortada}
+                        onClick={manejarBuscarPortadaManual}
+                        className={`px-2.5 py-2 rounded-xl border text-xs font-bold shrink-0 disabled:opacity-50 ${superficieSub}`}
+                      >
+                        {buscandoPortada ? "..." : "Portada"}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">
+                      URL de portada / imagen
+                    </label>
+                    <input
+                      type="text"
+                      value={nuevaImagenUrl}
+                      onChange={(e) => setNuevaImagenUrl(e.target.value)}
+                      placeholder="https://... o se completa sola"
+                      className={`w-full rounded-xl px-3 py-2 border text-sm focus:outline-none ${
+                        esOscuro
+                          ? "bg-slate-800 border-slate-700 text-white"
+                          : "bg-slate-50 border-slate-200 text-slate-800"
+                      }`}
+                    />
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold mb-1">
-                    URL de portada / imagen
-                  </label>
-                  <input
-                    type="text"
-                    value={nuevaImagenUrl}
-                    onChange={(e) => setNuevaImagenUrl(e.target.value)}
-                    placeholder="https://... o se completa sola"
-                    className={`w-full rounded-xl px-3 py-2 border text-sm focus:outline-none ${
-                      esOscuro
-                        ? "bg-slate-800 border-slate-700 text-white"
-                        : "bg-slate-50 border-slate-200 text-slate-800"
-                    }`}
-                  />
-                </div>
-              </div>
+                {estadoPortada && (
+                  <p
+                    className={`text-xs font-medium rounded-xl px-3 py-1.5 border ${superficieSub}`}
+                  >
+                    {estadoPortada}
+                  </p>
+                )}
 
-              {estadoPortada && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                  <div className="flex items-center gap-4 flex-wrap">
+                    <span className="text-[11px] opacity-70">
+                      Se guarda automáticamente en el catálogo sin duplicados.
+                    </span>
+
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={nuevoEsPendiente}
+                        onChange={(e) => setNuevoEsPendiente(e.target.checked)}
+                        className="rounded border-slate-300"
+                      />
+                      Juego pendiente
+                    </label>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={creandoJuego || !nuevoTitulo.trim()}
+                    className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold shadow-2xs transition-all disabled:opacity-50 ${acentoActual.botonPrimario}`}
+                  >
+                    {creandoJuego ? "Guardando..." : "Guardar juego"}
+                  </button>
+                </div>
+              </form>
+            </section>
+          )}
+
+        {pestana === "logros" ? (
+          <section className="space-y-4">
+            <div
+              className={`rounded-3xl border shadow-xs p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${superficieCard}`}
+            >
+              <div>
                 <p
-                  className={`text-xs font-medium rounded-xl px-3 py-1.5 border ${superficieSub}`}
+                  className={`text-xs font-extrabold uppercase tracking-wider ${
+                    esOscuro
+                      ? acentoActual.textoAcentoOscuro
+                      : acentoActual.textoAcentoClaro
+                  }`}
                 >
-                  {estadoPortada}
+                  Retos e Insignias de la Sala
                 </p>
-              )}
-
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-                <div className="flex items-center gap-4 flex-wrap">
-                  <span className="text-[11px] opacity-70">
-                    Se guarda automáticamente en el catálogo sin duplicados.
-                  </span>
-
-                  <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={nuevoEsPendiente}
-                      onChange={(e) => setNuevoEsPendiente(e.target.checked)}
-                      className="rounded border-slate-300"
-                    />
-                    Juego pendiente
-                  </label>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={creandoJuego || !nuevoTitulo.trim()}
-                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold shadow-2xs transition-all disabled:opacity-50 ${acentoActual.botonPrimario}`}
-                >
-                  {creandoJuego ? "Guardando..." : "Guardar juego"}
-                </button>
+                <h2 className="text-xl sm:text-2xl font-extrabold mt-0.5">
+                  Progreso de &ldquo;{salaActiva.nombre}&rdquo;
+                </h2>
+                <p className="text-xs opacity-75 mt-1">
+                  Se desbloquean automáticamente a medida que cargan juegos,
+                  categorías y reseñas juntos.
+                </p>
               </div>
-            </form>
-          </section>
-        )}
 
-        {pestana === "estadisticas" ? (
+              <div className="text-right shrink-0">
+                <p className="text-2xl sm:text-3xl font-extrabold text-amber-400">
+                  {logrosDesbloqueadosCount} / {logrosSala.length}
+                </p>
+                <p className="text-xs opacity-70 font-semibold">
+                  Insignias desbloqueadas
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {logrosSala.map((logro) => {
+                const porcentaje = Math.min(
+                  100,
+                  Math.round((logro.actual / logro.meta) * 100)
+                );
+                return (
+                  <article
+                    key={logro.id}
+                    className={`rounded-3xl border p-5 flex flex-col justify-between space-y-4 transition-all ${superficieCard} ${
+                      logro.desbloqueado
+                        ? "border-amber-400/80 shadow-md"
+                        : "opacity-80"
+                    }`}
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`w-11 h-11 rounded-2xl flex items-center justify-center text-2xl border ${
+                            logro.desbloqueado
+                              ? "bg-amber-400/20 border-amber-400"
+                              : superficieSub
+                          }`}
+                        >
+                          {logro.icono}
+                        </span>
+                        <span
+                          className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full ${
+                            logro.desbloqueado
+                              ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
+                              : `${superficieSub} opacity-75`
+                          }`}
+                        >
+                          {logro.desbloqueado ? "✓ Completado" : "En progreso"}
+                        </span>
+                      </div>
+
+                      <h3 className="text-base font-extrabold">
+                        {logro.titulo}
+                      </h3>
+                      <p className="text-xs opacity-75 leading-relaxed">
+                        {logro.descripcion}
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs font-bold">
+                        <span>Progreso</span>
+                        <span>
+                          {logro.actual} / {logro.meta}
+                        </span>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-slate-400/20 overflow-hidden">
+                        <div
+                          style={{ width: `${porcentaje}%` }}
+                          className={`h-full rounded-full transition-all ${
+                            logro.desbloqueado
+                              ? "bg-gradient-to-r from-amber-400 to-emerald-400"
+                              : "bg-gradient-to-r from-purple-500 to-pink-500"
+                          }`}
+                        />
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        ) : pestana === "estadisticas" ? (
           <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className={`rounded-3xl border shadow-xs p-5 ${superficieCard}`}>
               <p className="text-xs font-bold opacity-60 uppercase">
@@ -4862,7 +5595,6 @@ export default function HomePage() {
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {/* Selector multi-categoría en edición de juego */}
                     <div className="relative" ref={selectorCatEditarRef}>
                       <label className="block text-[11px] font-semibold mb-1">
                         Categoría / género
@@ -5046,7 +5778,6 @@ export default function HomePage() {
           </div>
         )}
 
-        {/* Actividad reciente de la sala */}
         <section
           className={`rounded-3xl border shadow-xs p-4 sm:p-5 space-y-3 ${superficieCard}`}
         >
