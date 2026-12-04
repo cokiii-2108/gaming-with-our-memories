@@ -90,6 +90,7 @@ interface JuegoRoblox {
   salaId: string;
   titulo: string;
   genero: string;
+  placeId: string;
   imagenUrl: string;
   pendiente: boolean;
   calificaciones: Record<string, CalificacionJugador>;
@@ -288,6 +289,18 @@ function normalizarUrlSegura(urlRaw: string): string {
   } catch {
     return "";
   }
+}
+
+function normalizarPlaceId(raw: string): string {
+  const limpio = raw.trim();
+  if (/^\d+$/.test(limpio)) return limpio;
+  const matchUrl = limpio.match(/roblox\.com\/(?:[a-z]{2}\/)?games\/(\d+)/i);
+  return matchUrl ? matchUrl[1] : "";
+}
+
+function construirUrlRoblox(placeId: string): string {
+  const idValido = normalizarPlaceId(placeId);
+  return idValido ? `https://www.roblox.com/games/${idValido}` : "";
 }
 
 function formatearEtiquetaConectado(
@@ -612,6 +625,7 @@ export default function HomePage() {
 
   const [nombreUnirseSala, setNombreUnirseSala] = useState<string>("");
   const [contrasenaUnirseSala, setContrasenaUnirseSala] = useState<string>("");
+  const [verClaveUnirseSala, setVerClaveUnirseSala] = useState<boolean>(false);
   const [uniendoSala, setUniendoSala] = useState<boolean>(false);
   const [errorUnirseSala, setErrorUnirseSala] = useState<string>("");
 
@@ -635,6 +649,8 @@ export default function HomePage() {
     JuegoCatalogoRoblox[]
   >([]);
   const [busquedaCatalogo, setBusquedaCatalogo] = useState<string>("");
+  const [mostrarDesplegableCategorias, setMostrarDesplegableCategorias] =
+    useState<boolean>(false);
   const [placeIdConsulta, setPlaceIdConsulta] = useState<string>("");
   const [buscandoPortada, setBuscandoPortada] = useState<boolean>(false);
   const [estadoPortada, setEstadoPortada] = useState<string>("");
@@ -658,6 +674,9 @@ export default function HomePage() {
     Record<string, string>
   >({});
   const [generosEdicionDraft, setGenerosEdicionDraft] = useState<
+    Record<string, string>
+  >({});
+  const [placeIdsEdicionDraft, setPlaceIdsEdicionDraft] = useState<
     Record<string, string>
   >({});
   const [guardandoId, setGuardandoId] = useState<string | null>(null);
@@ -765,6 +784,46 @@ export default function HomePage() {
     return combinados;
   }, [juegosCatalogoExtra]);
 
+  const mapaPlaceIdPorTitulo = useMemo(() => {
+    const mapa = new Map<string, string>();
+    for (const item of catalogoCompleto) {
+      const pid = normalizarPlaceId(item.placeId);
+      if (pid) {
+        mapa.set(item.titulo.trim().toLowerCase(), pid);
+      }
+    }
+    return mapa;
+  }, [catalogoCompleto]);
+
+  const categoriasDisponibles = useMemo(() => {
+    const mapa = new Map<string, string>();
+    for (const item of catalogoCompleto) {
+      const cat = item.categoria.trim();
+      if (cat) {
+        const key = cat.toLowerCase();
+        if (!mapa.has(key)) mapa.set(key, cat);
+      }
+    }
+    for (const j of juegos) {
+      const cat = j.genero.trim();
+      if (cat && cat.toLowerCase() !== "general") {
+        const key = cat.toLowerCase();
+        if (!mapa.has(key)) mapa.set(key, cat);
+      }
+    }
+    return Array.from(mapa.values()).sort((a, b) =>
+      a.localeCompare(b, "es", { sensitivity: "base" })
+    );
+  }, [catalogoCompleto, juegos]);
+
+  const categoriasFiltradas = useMemo(() => {
+    const q = nuevoGenero.trim().toLowerCase();
+    if (!q) return categoriasDisponibles;
+    return categoriasDisponibles.filter((cat) =>
+      cat.toLowerCase().includes(q)
+    );
+  }, [nuevoGenero, categoriasDisponibles]);
+
   const sugerenciasCatalogo = useMemo(() => {
     const q = busquedaCatalogo.trim().toLowerCase();
     if (!q) return catalogoCompleto.slice(0, 8);
@@ -785,7 +844,7 @@ export default function HomePage() {
       (snapshot) => {
         const extras: JuegoCatalogoRoblox[] = snapshot.docs.map((d) => {
           const data = d.data();
-          const placeId = String(data.placeId ?? "").trim();
+          const placeId = normalizarPlaceId(String(data.placeId ?? ""));
           const imagenGuardada = normalizarUrlSegura(
             String(data.imagenUrl ?? "")
           );
@@ -846,8 +905,8 @@ export default function HomePage() {
   }
 
   async function consultarPortadaPorPlaceId(placeId: string): Promise<string> {
-    const limpio = placeId.trim();
-    if (!/^\d+$/.test(limpio)) return "";
+    const limpio = normalizarPlaceId(placeId);
+    if (!limpio) return "";
     try {
       const resp = await fetch(
         `/api/roblox-thumbnail?placeId=${encodeURIComponent(limpio)}`
@@ -863,14 +922,16 @@ export default function HomePage() {
   }
 
   async function seleccionarJuegoDelCatalogo(juego: JuegoCatalogoRoblox) {
+    const pid = normalizarPlaceId(juego.placeId);
     setNuevoTitulo(juego.titulo);
     setNuevoGenero(juego.categoria);
-    setPlaceIdConsulta(juego.placeId);
+    setMostrarDesplegableCategorias(false);
+    setPlaceIdConsulta(pid);
     setEstadoPortada("");
 
-    if (juego.placeId) {
+    if (pid) {
       setBuscandoPortada(true);
-      const urlOficial = await consultarPortadaPorPlaceId(juego.placeId);
+      const urlOficial = await consultarPortadaPorPlaceId(pid);
       setBuscandoPortada(false);
       if (urlOficial) {
         setNuevaImagenUrl(urlOficial);
@@ -896,11 +957,14 @@ export default function HomePage() {
 
   async function manejarBuscarPortadaManual() {
     setEstadoPortada("");
-    const limpio = placeIdConsulta.trim();
-    if (!/^\d+$/.test(limpio)) {
-      setEstadoPortada("Ingresá un ID numérico de experiencia (Place ID).");
+    const limpio = normalizarPlaceId(placeIdConsulta);
+    if (!limpio) {
+      setEstadoPortada(
+        "Ingresá un ID numérico de experiencia o pegá el link del juego de Roblox."
+      );
       return;
     }
+    setPlaceIdConsulta(limpio);
     setBuscandoPortada(true);
     const urlOficial = await consultarPortadaPorPlaceId(limpio);
     setBuscandoPortada(false);
@@ -1352,12 +1416,19 @@ export default function HomePage() {
           creadoEnObj && typeof creadoEnObj.toMillis === "function"
             ? creadoEnObj.toMillis()
             : 0;
+        const titulo = String(data.titulo ?? "");
+        const placeIdGuardado = normalizarPlaceId(String(data.placeId ?? ""));
+        const placeIdResuelto =
+          placeIdGuardado ||
+          mapaPlaceIdPorTitulo.get(titulo.trim().toLowerCase()) ||
+          "";
 
         return {
           id: documento.id,
           salaId: String(data.salaId ?? ""),
-          titulo: String(data.titulo ?? ""),
+          titulo,
           genero: String(data.genero ?? ""),
+          placeId: placeIdResuelto,
           imagenUrl: normalizarUrlSegura(String(data.imagenUrl ?? "")),
           pendiente: Boolean(data.pendiente ?? false),
           calificaciones: extraerCalificacionesDesdeDoc(data),
@@ -1409,6 +1480,16 @@ export default function HomePage() {
       }
       return next;
     });
+
+    setPlaceIdsEdicionDraft((prev) => {
+      const next = { ...prev };
+      for (const item of lista) {
+        if (next[item.id] === undefined) {
+          next[item.id] = item.placeId;
+        }
+      }
+      return next;
+    });
   }
 
   useEffect(() => {
@@ -1437,7 +1518,7 @@ export default function HomePage() {
     );
 
     return () => unsubscribe();
-  }, [salaActiva?.id]);
+  }, [salaActiva?.id, mapaPlaceIdPorTitulo]);
 
   async function recargarJuegosManualmente() {
     if (!salaActiva) return;
@@ -1606,6 +1687,7 @@ export default function HomePage() {
     setMostrarInputAdmin(false);
     setClaveAdminIngresada("");
     setVerClaveAdmin(false);
+    setVerClaveUnirseSala(false);
     if (usuarioGoogle) {
       await signOut(auth);
     }
@@ -1783,6 +1865,7 @@ export default function HomePage() {
       setMensajeSorteo("");
       setNombreUnirseSala("");
       setContrasenaUnirseSala("");
+      setVerClaveUnirseSala(false);
       setPestana("juegos");
       setSalaActiva({
         id: docSala.id,
@@ -1809,7 +1892,10 @@ export default function HomePage() {
     const generoLimpio = nuevoGenero.trim() || "General";
     const imagenCruda = nuevaImagenUrl.trim();
     const imagenLimpia = normalizarUrlSegura(imagenCruda);
-    const placeIdLimpio = placeIdConsulta.trim();
+    const placeIdLimpio =
+      normalizarPlaceId(placeIdConsulta) ||
+      mapaPlaceIdPorTitulo.get(tituloLimpio.toLowerCase()) ||
+      "";
 
     if (imagenCruda && !imagenLimpia) {
       setAvisoSala(
@@ -1839,6 +1925,7 @@ export default function HomePage() {
         salaId: salaActiva.id,
         titulo: tituloLimpio,
         genero: generoLimpio,
+        placeId: placeIdLimpio,
         imagenUrl: imagenLimpia,
         pendiente: nuevoEsPendiente,
         calificaciones: {},
@@ -1858,6 +1945,7 @@ export default function HomePage() {
       setPlaceIdConsulta("");
       setEstadoPortada("");
       setBusquedaCatalogo("");
+      setMostrarDesplegableCategorias(false);
       setGuardarEnCatalogo(false);
       setNuevoEsPendiente(false);
       setMostrarFormJuego(false);
@@ -1879,6 +1967,17 @@ export default function HomePage() {
     const draftImagen = normalizarUrlSegura(draftImagenCruda);
     if (draftImagenCruda && !draftImagen) {
       setAvisoSala("La URL de portada editada debe empezar con https://.");
+      return;
+    }
+
+    const draftPlaceIdCrudo = (
+      placeIdsEdicionDraft[item.id] ?? item.placeId
+    ).trim();
+    const draftPlaceId = normalizarPlaceId(draftPlaceIdCrudo);
+    if (draftPlaceIdCrudo && !draftPlaceId) {
+      setAvisoSala(
+        "El Place ID debe ser numérico (o pegá el link completo del juego de Roblox)."
+      );
       return;
     }
 
@@ -1912,6 +2011,7 @@ export default function HomePage() {
 
       await updateDoc(doc(db, "juegos_roblox", item.id), {
         genero: draftGenero.trim(),
+        placeId: draftPlaceId,
         imagenUrl: draftImagen,
         calificaciones: siguienteCalificaciones,
       });
@@ -2938,17 +3038,30 @@ export default function HomePage() {
                 <label className="block text-xs font-semibold mb-1">
                   Contraseña de la sala
                 </label>
-                <input
-                  type="password"
-                  value={contrasenaUnirseSala}
-                  onChange={(e) => setContrasenaUnirseSala(e.target.value)}
-                  placeholder="Ingresá la contraseña"
-                  className={`w-full rounded-xl border px-3.5 py-2 text-sm focus:outline-none ${
-                    esOscuro
-                      ? "bg-slate-900 border-slate-700 text-white"
-                      : "bg-white border-slate-200 text-slate-800"
-                  }`}
-                />
+                <div className="flex gap-1.5">
+                  <input
+                    type={verClaveUnirseSala ? "text" : "password"}
+                    value={contrasenaUnirseSala}
+                    onChange={(e) => setContrasenaUnirseSala(e.target.value)}
+                    placeholder="Ingresá la contraseña"
+                    className={`flex-1 rounded-xl border px-3.5 py-2 text-sm focus:outline-none ${
+                      esOscuro
+                        ? "bg-slate-900 border-slate-700 text-white"
+                        : "bg-white border-slate-200 text-slate-800"
+                    }`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setVerClaveUnirseSala((prev) => !prev)}
+                    className={`px-3 py-2 rounded-xl border text-xs font-semibold shrink-0 ${
+                      esOscuro
+                        ? "bg-slate-900 border-slate-700 text-slate-200"
+                        : "bg-white border-slate-200 text-slate-700"
+                    }`}
+                  >
+                    {verClaveUnirseSala ? "Ocultar" : "Ver"}
+                  </button>
+                </div>
               </div>
 
               {errorUnirseSala && (
@@ -3065,6 +3178,7 @@ export default function HomePage() {
                             } else {
                               setNombreUnirseSala(sala.nombre);
                               setContrasenaUnirseSala("");
+                              setVerClaveUnirseSala(false);
                               setErrorUnirseSala("");
                             }
                           }}
@@ -3104,6 +3218,10 @@ export default function HomePage() {
       esYo,
     };
   });
+
+  const urlRobloxDetalle = juegoDetalleActivo
+    ? construirUrlRoblox(juegoDetalleActivo.placeId)
+    : "";
 
   return (
     <main className={`min-h-screen ${fondoApp} ${claseTamanoBase} pb-14`}>
@@ -3400,7 +3518,10 @@ export default function HomePage() {
               </h2>
               <button
                 type="button"
-                onClick={() => setMostrarFormJuego(false)}
+                onClick={() => {
+                  setMostrarFormJuego(false);
+                  setMostrarDesplegableCategorias(false);
+                }}
                 className="text-xs font-semibold opacity-65 hover:opacity-100"
               >
                 Ocultar
@@ -3480,21 +3601,78 @@ export default function HomePage() {
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold mb-1">
-                    Categoría o género
-                  </label>
+                <div className="relative">
+                  <div className="flex items-center justify-between gap-1 mb-1">
+                    <label className="block text-xs font-semibold">
+                      Categoría o género
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMostrarDesplegableCategorias((prev) => !prev)
+                      }
+                      className="text-[11px] font-bold opacity-75 hover:opacity-100"
+                    >
+                      {mostrarDesplegableCategorias ? "Cerrar lista" : "Elegir ▼"}
+                    </button>
+                  </div>
+
                   <input
                     type="text"
+                    list="lista-categorias-roblox"
                     value={nuevoGenero}
-                    onChange={(e) => setNuevoGenero(e.target.value)}
-                    placeholder="Ej: Aventura / Terror"
+                    onFocus={() => setMostrarDesplegableCategorias(true)}
+                    onChange={(e) => {
+                      setNuevoGenero(e.target.value);
+                      setMostrarDesplegableCategorias(true);
+                    }}
+                    placeholder="Elegí o escribí una categoría"
                     className={`w-full rounded-xl px-3 py-2 border text-sm focus:outline-none ${
                       esOscuro
                         ? "bg-slate-800 border-slate-700 text-white"
                         : "bg-slate-50 border-slate-200 text-slate-800"
                     }`}
                   />
+
+                  <datalist id="lista-categorias-roblox">
+                    {categoriasDisponibles.map((cat) => (
+                      <option key={cat} value={cat} />
+                    ))}
+                  </datalist>
+
+                  {mostrarDesplegableCategorias && (
+                    <div
+                      className={`absolute z-30 left-0 right-0 mt-1 max-h-48 overflow-y-auto rounded-2xl border p-1.5 shadow-xl ${
+                        esOscuro
+                          ? "bg-slate-900 border-slate-700 text-slate-100"
+                          : "bg-white border-purple-100 text-slate-800"
+                      }`}
+                    >
+                      {categoriasFiltradas.length === 0 ? (
+                        <p className="px-2.5 py-1.5 text-xs opacity-70">
+                          Se guardará como nueva categoría &ldquo;{nuevoGenero}&rdquo;.
+                        </p>
+                      ) : (
+                        categoriasFiltradas.map((cat) => (
+                          <button
+                            key={cat}
+                            type="button"
+                            onClick={() => {
+                              setNuevoGenero(cat);
+                              setMostrarDesplegableCategorias(false);
+                            }}
+                            className={`w-full text-left rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                              esOscuro
+                                ? "hover:bg-slate-800"
+                                : "hover:bg-purple-50"
+                            }`}
+                          >
+                            {cat}
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div>
@@ -3506,7 +3684,7 @@ export default function HomePage() {
                       type="text"
                       value={placeIdConsulta}
                       onChange={(e) => setPlaceIdConsulta(e.target.value)}
-                      placeholder="Ej: 4924922222"
+                      placeholder="Ej: 4924922222 o URL"
                       className={`w-full rounded-xl px-3 py-2 border text-sm focus:outline-none ${
                         esOscuro
                           ? "bg-slate-800 border-slate-700 text-white"
@@ -3669,6 +3847,7 @@ export default function HomePage() {
                 );
                 const seleccionado = juegoSeleccionadoId === item.id;
                 const imagenTarjeta = normalizarUrlSegura(item.imagenUrl);
+                const urlRobloxTarjeta = construirUrlRoblox(item.placeId);
 
                 return (
                   <article
@@ -3691,6 +3870,10 @@ export default function HomePage() {
                         ...prev,
                         [item.id]: item.genero,
                       }));
+                      setPlaceIdsEdicionDraft((prev) => ({
+                        ...prev,
+                        [item.id]: item.placeId,
+                      }));
                       setJuegoSeleccionadoId(seleccionado ? null : item.id);
                     }}
                     className={`rounded-3xl border shadow-xs hover:shadow-md transition-all cursor-pointer overflow-hidden flex flex-col ${superficieCard} ${
@@ -3710,24 +3893,39 @@ export default function HomePage() {
                         </div>
                       )}
 
-                      <div className="absolute top-3 left-3 flex items-center gap-1.5">
-                        {pestana === "ranking" && (
-                          <span
-                            className={`rounded-full text-xs font-extrabold px-2.5 py-0.5 ${acentoActual.botonPrimario}`}
+                      <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-1.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {pestana === "ranking" && (
+                            <span
+                              className={`rounded-full text-xs font-extrabold px-2.5 py-0.5 ${acentoActual.botonPrimario}`}
+                            >
+                              #{indice + 1}
+                            </span>
+                          )}
+                          {item.genero && (
+                            <span
+                              className={`rounded-full px-3 py-0.5 text-xs font-semibold backdrop-blur ${
+                                esOscuro
+                                  ? "bg-slate-900/85 text-slate-200"
+                                  : "bg-white/95 text-slate-700"
+                              }`}
+                            >
+                              {item.genero}
+                            </span>
+                          )}
+                        </div>
+
+                        {urlRobloxTarjeta && (
+                          <a
+                            href={urlRobloxTarjeta}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            title="Abrir experiencia en Roblox"
+                            className="rounded-full px-2.5 py-1 text-[11px] font-extrabold bg-emerald-600/95 hover:bg-emerald-500 text-white shadow-xs shrink-0"
                           >
-                            #{indice + 1}
-                          </span>
-                        )}
-                        {item.genero && (
-                          <span
-                            className={`rounded-full px-3 py-0.5 text-xs font-semibold backdrop-blur ${
-                              esOscuro
-                                ? "bg-slate-900/85 text-slate-200"
-                                : "bg-white/95 text-slate-700"
-                            }`}
-                          >
-                            {item.genero}
-                          </span>
+                            ▶ Jugar
+                          </a>
                         )}
                       </div>
                     </div>
@@ -3802,16 +4000,29 @@ export default function HomePage() {
                   />
                 )}
 
-                <div>
-                  <h3 className="text-xl font-extrabold">
-                    {juegoDetalleActivo.titulo}
-                  </h3>
-                  {juegoDetalleActivo.genero && (
-                    <span
-                      className={`inline-block mt-1 rounded-full px-3 py-0.5 text-xs font-semibold border ${superficieSub}`}
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-xl font-extrabold">
+                      {juegoDetalleActivo.titulo}
+                    </h3>
+                    {juegoDetalleActivo.genero && (
+                      <span
+                        className={`inline-block mt-1 rounded-full px-3 py-0.5 text-xs font-semibold border ${superficieSub}`}
+                      >
+                        {juegoDetalleActivo.genero}
+                      </span>
+                    )}
+                  </div>
+
+                  {urlRobloxDetalle && (
+                    <a
+                      href={urlRobloxDetalle}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 text-xs font-extrabold shadow-xs shrink-0"
                     >
-                      {juegoDetalleActivo.genero}
-                    </span>
+                      ▶ Abrir en Roblox
+                    </a>
                   )}
                 </div>
 
@@ -3897,10 +4108,11 @@ export default function HomePage() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
                       <label className="block text-[11px] font-semibold mb-1">
-                        Género
+                        Categoría / género
                       </label>
                       <input
                         type="text"
+                        list="lista-categorias-roblox"
                         value={
                           generosEdicionDraft[juegoDetalleActivo.id] ??
                           juegoDetalleActivo.genero
@@ -3921,21 +4133,21 @@ export default function HomePage() {
 
                     <div>
                       <label className="block text-[11px] font-semibold mb-1">
-                        URL de portada
+                        Place ID de Roblox
                       </label>
                       <input
                         type="text"
                         value={
-                          imagenesEdicionDraft[juegoDetalleActivo.id] ??
-                          juegoDetalleActivo.imagenUrl
+                          placeIdsEdicionDraft[juegoDetalleActivo.id] ??
+                          juegoDetalleActivo.placeId
                         }
                         onChange={(e) =>
-                          setImagenesEdicionDraft((prev) => ({
+                          setPlaceIdsEdicionDraft((prev) => ({
                             ...prev,
                             [juegoDetalleActivo.id]: e.target.value,
                           }))
                         }
-                        placeholder="https://..."
+                        placeholder="Ej: 77900175935766"
                         className={`w-full rounded-xl border px-2.5 py-1.5 text-xs ${
                           esOscuro
                             ? "bg-slate-900 border-slate-700 text-white"
@@ -3943,6 +4155,31 @@ export default function HomePage() {
                         }`}
                       />
                     </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold mb-1">
+                      URL de portada
+                    </label>
+                    <input
+                      type="text"
+                      value={
+                        imagenesEdicionDraft[juegoDetalleActivo.id] ??
+                        juegoDetalleActivo.imagenUrl
+                      }
+                      onChange={(e) =>
+                        setImagenesEdicionDraft((prev) => ({
+                          ...prev,
+                          [juegoDetalleActivo.id]: e.target.value,
+                        }))
+                      }
+                      placeholder="https://..."
+                      className={`w-full rounded-xl border px-2.5 py-1.5 text-xs ${
+                        esOscuro
+                          ? "bg-slate-900 border-slate-700 text-white"
+                          : "bg-white border-slate-200 text-slate-800"
+                      }`}
+                    />
                   </div>
                 </div>
 
