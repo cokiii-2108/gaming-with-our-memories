@@ -108,6 +108,7 @@ interface CategoriaExtraDoc {
   id: string;
   nombre: string;
   reemplazaClave?: string;
+  eliminada?: boolean;
 }
 
 const CLAVE_ADMIN = "47987706.qb";
@@ -696,8 +697,10 @@ export default function HomePage() {
     useState<boolean>(false);
   const [filtroCategoriasNuevo, setFiltroCategoriasNuevo] =
     useState<string>("");
-  const [mostrarDesplegableCategoriasEditar, setMostrarDesplegableCategoriasEditar] =
-    useState<boolean>(false);
+  const [
+    mostrarDesplegableCategoriasEditar,
+    setMostrarDesplegableCategoriasEditar,
+  ] = useState<boolean>(false);
   const [filtroCategoriasEditar, setFiltroCategoriasEditar] =
     useState<string>("");
   const [placeIdConsulta, setPlaceIdConsulta] = useState<string>("");
@@ -857,9 +860,13 @@ export default function HomePage() {
     const lista: string[] = [];
     const vistas = new Set<string>();
     const clavesReemplazadas = new Set<string>();
+    const clavesEliminadas = new Set<string>();
 
     for (const extra of categoriasExtra) {
-      if (extra.reemplazaClave) {
+      if (extra.eliminada) {
+        if (extra.reemplazaClave) clavesEliminadas.add(extra.reemplazaClave);
+        if (extra.nombre) clavesEliminadas.add(claveCategoria(extra.nombre));
+      } else if (extra.reemplazaClave) {
         clavesReemplazadas.add(extra.reemplazaClave);
       }
     }
@@ -868,16 +875,18 @@ export default function HomePage() {
       const limpia = limpiarNombreCategoria(raw);
       const clave = claveCategoria(limpia);
       if (!limpia || !clave || clave === "general" || vistas.has(clave)) return;
+      if (clavesEliminadas.has(clave)) return;
       if (ignorarSiReemplazada && clavesReemplazadas.has(clave)) return;
       vistas.add(clave);
       lista.push(limpia);
     };
 
-    // 1) Las 50 categorías base del archivo (respetando renombrados hechos por Admin)
+    // 1) Las 50 categorías base del archivo (respetando renombrados y eliminaciones de Admin)
     for (const base of CATEGORIAS_BASE_50) {
       const claveBase = claveCategoria(base);
+      if (clavesEliminadas.has(claveBase)) continue;
       const reemplazo = categoriasExtra.find(
-        (e) => e.reemplazaClave === claveBase
+        (e) => !e.eliminada && e.reemplazaClave === claveBase
       );
       if (reemplazo) {
         agregarSiNoExiste(reemplazo.nombre, false);
@@ -888,7 +897,9 @@ export default function HomePage() {
 
     // 2) Nuevas categorías creadas por el Administrador en Firestore
     for (const extra of categoriasExtra) {
-      agregarSiNoExiste(extra.nombre, false);
+      if (!extra.eliminada) {
+        agregarSiNoExiste(extra.nombre, false);
+      }
     }
 
     // 3) Cualquier categoría individual ya presente en juegos guardados
@@ -952,7 +963,7 @@ export default function HomePage() {
     return () => document.removeEventListener("mousedown", manejarClickFuera);
   }, []);
 
-  // Escucha categorías extra/modificadas en Firestore
+  // Escucha categorías extra/modificadas/eliminadas en Firestore
   useEffect(() => {
     if (!tieneUsuarioSeleccionado) return;
     const unsubscribe = onSnapshot(
@@ -967,13 +978,19 @@ export default function HomePage() {
               reemplazaClave: data.reemplazaClave
                 ? String(data.reemplazaClave)
                 : undefined,
+              eliminada: Boolean(data.eliminada ?? false),
             };
           })
-          .filter((item) => item.nombre.length > 0);
+          .filter(
+            (item) => item.nombre.length > 0 || Boolean(item.reemplazaClave)
+          );
         setCategoriasExtra(extras);
       },
       (err) => {
         console.error("Error leyendo categorias_extra:", err);
+        setMensajeAdminCategorias(
+          "Error al leer categorias_extra en Firestore. Revisá las reglas de seguridad."
+        );
       }
     );
     return () => unsubscribe();
@@ -1048,7 +1065,7 @@ export default function HomePage() {
     });
   }
 
-  // Gestión exclusiva de Administrador: Agregar nueva categoría
+  // Gestión exclusiva de Administrador: Agregar nueva categoría (o reactivar si estaba eliminada)
   async function manejarAgregarCategoriaAdmin(e: React.FormEvent) {
     e.preventDefault();
     if (!esAdminActivo) return;
@@ -1061,21 +1078,38 @@ export default function HomePage() {
       return;
     }
 
-    const yaExiste = categoriasDisponibles.some(
+    const yaActiva = categoriasDisponibles.some(
       (c) => claveCategoria(c) === clave
     );
-    if (yaExiste) {
+    if (yaActiva) {
       setMensajeAdminCategorias(`La categoría "${limpia}" ya existe en la lista.`);
       return;
     }
 
     setGuardandoCategoriaAdmin(true);
     try {
-      await addDoc(collection(db, "categorias_extra"), {
-        nombre: limpia,
-        clave,
-        creadoEn: serverTimestamp(),
-      });
+      const docEliminado = categoriasExtra.find(
+        (c) =>
+          c.eliminada &&
+          (claveCategoria(c.nombre) === clave || c.reemplazaClave === clave)
+      );
+
+      if (docEliminado) {
+        await updateDoc(doc(db, "categorias_extra", docEliminado.id), {
+          nombre: limpia,
+          clave,
+          eliminada: false,
+          actualizadoEn: serverTimestamp(),
+        });
+      } else {
+        await addDoc(collection(db, "categorias_extra"), {
+          nombre: limpia,
+          clave,
+          eliminada: false,
+          creadoEn: serverTimestamp(),
+        });
+      }
+
       setNuevaCategoriaAdmin("");
       setMensajeAdminCategorias(`Categoría "${limpia}" agregada a la lista.`);
       if (salaActiva) {
@@ -1086,7 +1120,9 @@ export default function HomePage() {
       }
     } catch (err) {
       console.error("Error al agregar categoría como admin:", err);
-      setMensajeAdminCategorias("No se pudo agregar la categoría.");
+      setMensajeAdminCategorias(
+        "No se pudo agregar la categoría. Revisá las reglas de Firestore para categorias_extra."
+      );
     } finally {
       setGuardandoCategoriaAdmin(false);
     }
@@ -1120,14 +1156,16 @@ export default function HomePage() {
     try {
       const existenteExtra = categoriasExtra.find(
         (c) =>
-          claveCategoria(c.nombre) === categoriaAEditarClave ||
-          c.reemplazaClave === categoriaAEditarClave
+          !c.eliminada &&
+          (claveCategoria(c.nombre) === categoriaAEditarClave ||
+            c.reemplazaClave === categoriaAEditarClave)
       );
 
       if (existenteExtra) {
         await updateDoc(doc(db, "categorias_extra", existenteExtra.id), {
           nombre: nuevoNombre,
           clave: nuevaClave,
+          eliminada: false,
           actualizadoEn: serverTimestamp(),
         });
       } else {
@@ -1135,6 +1173,7 @@ export default function HomePage() {
           nombre: nuevoNombre,
           clave: nuevaClave,
           reemplazaClave: categoriaAEditarClave,
+          eliminada: false,
           creadoEn: serverTimestamp(),
         });
       }
@@ -1165,7 +1204,87 @@ export default function HomePage() {
       setMensajeAdminCategorias(`Categoría actualizada a "${nuevoNombre}".`);
     } catch (err) {
       console.error("Error al modificar categoría como admin:", err);
-      setMensajeAdminCategorias("No se pudo modificar la categoría.");
+      setMensajeAdminCategorias(
+        "No se pudo modificar la categoría. Revisá las reglas de Firestore para categorias_extra."
+      );
+    } finally {
+      setGuardandoCategoriaAdmin(false);
+    }
+  }
+
+  // Gestión exclusiva de Administrador: Eliminar categoría
+  async function manejarEliminarCategoriaAdmin(catNombre: string) {
+    if (!esAdminActivo) return;
+    setMensajeAdminCategorias("");
+
+    const limpia = limpiarNombreCategoria(catNombre);
+    const clave = claveCategoria(limpia);
+    if (!limpia || !clave) return;
+
+    setGuardandoCategoriaAdmin(true);
+    try {
+      const docsCoincidentes = categoriasExtra.filter(
+        (c) =>
+          claveCategoria(c.nombre) === clave || c.reemplazaClave === clave
+      );
+      const esBase = CATEGORIAS_BASE_50.some(
+        (b) => claveCategoria(b) === clave
+      );
+
+      if (docsCoincidentes.length > 0) {
+        for (const docItem of docsCoincidentes) {
+          if (docItem.reemplazaClave || esBase) {
+            await updateDoc(doc(db, "categorias_extra", docItem.id), {
+              eliminada: true,
+              actualizadoEn: serverTimestamp(),
+            });
+          } else {
+            await deleteDoc(doc(db, "categorias_extra", docItem.id));
+          }
+        }
+      } else {
+        await addDoc(collection(db, "categorias_extra"), {
+          nombre: limpia,
+          clave,
+          reemplazaClave: clave,
+          eliminada: true,
+          creadoEn: serverTimestamp(),
+        });
+      }
+
+      if (salaActiva) {
+        for (const juego of juegos) {
+          const partes = separarCategorias(juego.genero);
+          const tieneCategoria = partes.some(
+            (p) => claveCategoria(p) === clave
+          );
+          if (tieneCategoria) {
+            const restantes = partes.filter((p) => claveCategoria(p) !== clave);
+            await updateDoc(doc(db, "juegos_roblox", juego.id), {
+              genero: unirCategoriasConBarras(restantes) || "General",
+            });
+          }
+        }
+        await registrarActividadSala(
+          salaActiva.id,
+          `eliminó la categoría "${limpia}"`
+        );
+      }
+
+      setCategoriasSeleccionadasNuevo((prev) =>
+        prev.filter((c) => claveCategoria(c) !== clave)
+      );
+
+      if (categoriaAEditarClave === clave) {
+        setCategoriaAEditarClave("");
+        setNombreEditadoCategoriaAdmin("");
+      }
+      setMensajeAdminCategorias(`Categoría "${limpia}" eliminada.`);
+    } catch (err) {
+      console.error("Error al eliminar categoría como admin:", err);
+      setMensajeAdminCategorias(
+        "No se pudo eliminar la categoría. Revisá las reglas de Firestore para categorias_extra."
+      );
     } finally {
       setGuardandoCategoriaAdmin(false);
     }
@@ -2714,7 +2833,7 @@ export default function HomePage() {
     ? "bg-slate-800/70 border-slate-700/80 text-slate-200"
     : "bg-purple-50/55 border-purple-100 text-slate-700";
 
-  // Modal exclusivo de Administrador para agregar y modificar categorías
+  // Modal exclusivo de Administrador para agregar, modificar y eliminar categorías
   const modalCategoriasAdmin = esAdminActivo && mostrarGestorCategoriasAdmin && (
     <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
       <div
@@ -2733,8 +2852,8 @@ export default function HomePage() {
               Gestionar Categorías ({categoriasDisponibles.length})
             </h2>
             <p className="text-xs opacity-70 mt-0.5">
-              Agregá nuevas categorías individuales o renombrá las existentes.
-              Luego los jugadores pueden combinar varias con barras (/).
+              Agregá nuevas categorías, modificá nombres existentes o eliminá
+              las que no quieras usar.
             </p>
           </div>
           <button
@@ -2835,34 +2954,48 @@ export default function HomePage() {
           </p>
         )}
 
-        {/* Listado de categorías disponibles para tocar y editar */}
+        {/* Listado de categorías disponibles con botones para editar (✎) y eliminar (✕) */}
         <div className="space-y-2">
           <p className="text-xs font-bold opacity-75">
-            Tocá cualquier categoría para modificar su nombre:
+            Tocá ✎ para modificar o ✕ para eliminar una categoría:
           </p>
           <div className="flex flex-wrap gap-1.5 max-h-64 overflow-y-auto p-1">
             {categoriasDisponibles.map((cat) => {
               const clave = claveCategoria(cat);
               const enEdicion = categoriaAEditarClave === clave;
               return (
-                <button
+                <div
                   key={cat}
-                  type="button"
-                  onClick={() => {
-                    setMensajeAdminCategorias("");
-                    setCategoriaAEditarClave(clave);
-                    setNombreEditadoCategoriaAdmin(cat);
-                  }}
-                  className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition-all ${
+                  className={`inline-flex items-center rounded-xl border text-xs font-bold overflow-hidden ${
                     enEdicion
                       ? acentoActual.bordeActivo
                       : esOscuro
-                        ? "bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700"
-                        : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-purple-50"
+                        ? "bg-slate-800 border-slate-700 text-slate-200"
+                        : "bg-slate-50 border-slate-200 text-slate-700"
                   }`}
                 >
-                  ✎ {cat}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMensajeAdminCategorias("");
+                      setCategoriaAEditarClave(clave);
+                      setNombreEditadoCategoriaAdmin(cat);
+                    }}
+                    className="px-2.5 py-1.5 hover:bg-purple-500/15 transition-colors"
+                    title={`Modificar "${cat}"`}
+                  >
+                    ✎ {cat}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={guardandoCategoriaAdmin}
+                    onClick={() => manejarEliminarCategoriaAdmin(cat)}
+                    className="px-2 py-1.5 border-l border-slate-400/20 text-rose-400 hover:bg-rose-500/20 disabled:opacity-40 transition-colors"
+                    title={`Eliminar "${cat}"`}
+                  >
+                    ✕
+                  </button>
+                </div>
               );
             })}
           </div>
