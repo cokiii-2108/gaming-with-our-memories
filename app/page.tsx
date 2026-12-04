@@ -194,6 +194,16 @@ function normalizarEmail(email?: string | null): string {
   return (email ?? "").trim().toLowerCase();
 }
 
+function normalizarClaveJuego(titulo: string): string {
+  return titulo
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
 function idSeguroDocumento(emailKey: string): string {
   return encodeURIComponent(emailKey);
 }
@@ -247,7 +257,9 @@ function normalizarPreferencias(raw: unknown): PreferenciasVisuales {
 function normalizarActividad(raw: unknown): EventoSala[] {
   if (!Array.isArray(raw)) return [];
   return raw
-    .filter((ev): ev is Record<string, unknown> => Boolean(ev && typeof ev === "object"))
+    .filter(
+      (ev): ev is Record<string, unknown> => Boolean(ev && typeof ev === "object")
+    )
     .slice(0, 12)
     .map((ev, idx) => ({
       id: String(ev.id ?? `ev-${idx}`),
@@ -654,7 +666,6 @@ export default function HomePage() {
   const [placeIdConsulta, setPlaceIdConsulta] = useState<string>("");
   const [buscandoPortada, setBuscandoPortada] = useState<boolean>(false);
   const [estadoPortada, setEstadoPortada] = useState<string>("");
-  const [guardarEnCatalogo, setGuardarEnCatalogo] = useState<boolean>(false);
 
   // Formulario para agregar nuevo juego dentro de la sala
   const [nuevoTitulo, setNuevoTitulo] = useState("");
@@ -763,20 +774,27 @@ export default function HomePage() {
 
   const catalogoCompleto = useMemo(() => {
     const mapaTitulos = new Set<string>();
+    const mapaPlaceIds = new Set<string>();
     const combinados: JuegoCatalogoRoblox[] = [];
 
     for (const extra of juegosCatalogoExtra) {
-      const clave = extra.titulo.trim().toLowerCase();
-      if (clave && !mapaTitulos.has(clave)) {
+      const clave = normalizarClaveJuego(extra.titulo);
+      const pid = normalizarPlaceId(extra.placeId);
+      if (!clave) continue;
+      if (!mapaTitulos.has(clave) && (!pid || !mapaPlaceIds.has(pid))) {
         mapaTitulos.add(clave);
+        if (pid) mapaPlaceIds.add(pid);
         combinados.push(extra);
       }
     }
 
     for (const base of CATALOGO_ROBLOX_100) {
-      const clave = base.titulo.trim().toLowerCase();
-      if (!mapaTitulos.has(clave)) {
+      const clave = normalizarClaveJuego(base.titulo);
+      const pid = normalizarPlaceId(base.placeId);
+      if (!clave) continue;
+      if (!mapaTitulos.has(clave) && (!pid || !mapaPlaceIds.has(pid))) {
         mapaTitulos.add(clave);
+        if (pid) mapaPlaceIds.add(pid);
         combinados.push(base);
       }
     }
@@ -788,8 +806,9 @@ export default function HomePage() {
     const mapa = new Map<string, string>();
     for (const item of catalogoCompleto) {
       const pid = normalizarPlaceId(item.placeId);
-      if (pid) {
-        mapa.set(item.titulo.trim().toLowerCase(), pid);
+      const clave = normalizarClaveJuego(item.titulo);
+      if (pid && clave) {
+        mapa.set(clave, pid);
       }
     }
     return mapa;
@@ -856,7 +875,7 @@ export default function HomePage() {
             universeId: String(data.universeId ?? "").trim(),
             imagenOficialApi: imagenGuardada,
             verificado: Boolean(placeId || imagenGuardada),
-            estadoVerificacion: "Agregado al catálogo",
+            estadoVerificacion: "En catálogo",
           };
         });
         setJuegosCatalogoExtra(extras);
@@ -867,6 +886,85 @@ export default function HomePage() {
     );
     return () => unsubscribe();
   }, [tieneUsuarioSeleccionado]);
+
+  async function sincronizarJuegoEnCatalogoAutomatico(datos: {
+    titulo: string;
+    categoria: string;
+    placeId: string;
+    imagenUrl: string;
+  }) {
+    const tituloLimpio = datos.titulo.trim();
+    const claveTitulo = normalizarClaveJuego(tituloLimpio);
+    if (!claveTitulo) return;
+
+    const placeIdLimpio = normalizarPlaceId(datos.placeId);
+    const categoriaLimpia = datos.categoria.trim() || "General";
+    const imagenLimpia = normalizarUrlSegura(datos.imagenUrl);
+
+    const snapshotExtra = await getDocs(collection(db, "catalogo_juegos_extra"));
+    const coincidenciaExtra = snapshotExtra.docs.find((d) => {
+      const data = d.data();
+      const claveDoc = normalizarClaveJuego(String(data.titulo ?? ""));
+      const pidDoc = normalizarPlaceId(String(data.placeId ?? ""));
+      return (
+        claveDoc === claveTitulo ||
+        (Boolean(placeIdLimpio) && Boolean(pidDoc) && pidDoc === placeIdLimpio)
+      );
+    });
+
+    if (coincidenciaExtra) {
+      const dataActual = coincidenciaExtra.data();
+      const actualizacion: Record<string, unknown> = {};
+      if (
+        categoriaLimpia &&
+        categoriaLimpia.toLowerCase() !== "general" &&
+        (!dataActual.categoria ||
+          String(dataActual.categoria).toLowerCase() === "general")
+      ) {
+        actualizacion.categoria = categoriaLimpia;
+      } else if (categoriaLimpia) {
+        actualizacion.categoria = categoriaLimpia;
+      }
+      if (placeIdLimpio && !normalizarPlaceId(String(dataActual.placeId ?? ""))) {
+        actualizacion.placeId = placeIdLimpio;
+      } else if (placeIdLimpio) {
+        actualizacion.placeId = placeIdLimpio;
+      }
+      if (imagenLimpia) {
+        actualizacion.imagenUrl = imagenLimpia;
+      }
+      if (Object.keys(actualizacion).length > 0) {
+        actualizacion.actualizadoEn = serverTimestamp();
+        await updateDoc(
+          doc(db, "catalogo_juegos_extra", coincidenciaExtra.id),
+          actualizacion
+        );
+      }
+      return;
+    }
+
+    const existeEnCatalogoBase = CATALOGO_ROBLOX_100.some((base) => {
+      const claveBase = normalizarClaveJuego(base.titulo);
+      const pidBase = normalizarPlaceId(base.placeId);
+      return (
+        claveBase === claveTitulo ||
+        (Boolean(placeIdLimpio) && Boolean(pidBase) && pidBase === placeIdLimpio)
+      );
+    });
+
+    if (existeEnCatalogoBase) {
+      return;
+    }
+
+    await addDoc(collection(db, "catalogo_juegos_extra"), {
+      titulo: tituloLimpio,
+      tituloClave: claveTitulo,
+      categoria: categoriaLimpia,
+      placeId: placeIdLimpio,
+      imagenUrl: imagenLimpia,
+      creadoEn: serverTimestamp(),
+    });
+  }
 
   async function registrarActividadSala(salaId: string, texto: string) {
     const nuevoEvento: EventoSala = {
@@ -1420,7 +1518,7 @@ export default function HomePage() {
         const placeIdGuardado = normalizarPlaceId(String(data.placeId ?? ""));
         const placeIdResuelto =
           placeIdGuardado ||
-          mapaPlaceIdPorTitulo.get(titulo.trim().toLowerCase()) ||
+          mapaPlaceIdPorTitulo.get(normalizarClaveJuego(titulo)) ||
           "";
 
         return {
@@ -1889,12 +1987,13 @@ export default function HomePage() {
     setAvisoSala("");
 
     const tituloLimpio = nuevoTitulo.trim();
+    const claveTitulo = normalizarClaveJuego(tituloLimpio);
     const generoLimpio = nuevoGenero.trim() || "General";
     const imagenCruda = nuevaImagenUrl.trim();
     const imagenLimpia = normalizarUrlSegura(imagenCruda);
     const placeIdLimpio =
       normalizarPlaceId(placeIdConsulta) ||
-      mapaPlaceIdPorTitulo.get(tituloLimpio.toLowerCase()) ||
+      mapaPlaceIdPorTitulo.get(claveTitulo) ||
       "";
 
     if (imagenCruda && !imagenLimpia) {
@@ -1904,26 +2003,35 @@ export default function HomePage() {
       return;
     }
 
+    const yaExisteEnSala = juegos.some((j) => {
+      const mismaClave = normalizarClaveJuego(j.titulo) === claveTitulo;
+      const mismoPlaceId =
+        Boolean(placeIdLimpio) &&
+        Boolean(normalizarPlaceId(j.placeId)) &&
+        normalizarPlaceId(j.placeId) === placeIdLimpio;
+      return mismaClave || mismoPlaceId;
+    });
+
+    if (yaExisteEnSala) {
+      setAvisoSala(
+        `"${tituloLimpio}" ya está agregado en esta sala. No se permiten juegos duplicados.`
+      );
+      return;
+    }
+
     setCreandoJuego(true);
     try {
-      if (guardarEnCatalogo) {
-        const yaExiste = catalogoCompleto.some(
-          (j) => j.titulo.toLowerCase() === tituloLimpio.toLowerCase()
-        );
-        if (!yaExiste) {
-          await addDoc(collection(db, "catalogo_juegos_extra"), {
-            titulo: tituloLimpio,
-            categoria: generoLimpio,
-            placeId: placeIdLimpio,
-            imagenUrl: imagenLimpia,
-            creadoEn: serverTimestamp(),
-          });
-        }
-      }
+      await sincronizarJuegoEnCatalogoAutomatico({
+        titulo: tituloLimpio,
+        categoria: generoLimpio,
+        placeId: placeIdLimpio,
+        imagenUrl: imagenLimpia,
+      });
 
       await addDoc(collection(db, "juegos_roblox"), {
         salaId: salaActiva.id,
         titulo: tituloLimpio,
+        tituloClave: claveTitulo,
         genero: generoLimpio,
         placeId: placeIdLimpio,
         imagenUrl: imagenLimpia,
@@ -1935,7 +2043,7 @@ export default function HomePage() {
       await registrarActividadSala(
         salaActiva.id,
         nuevoEsPendiente
-          ? `sumó "${tituloLimpio}" a pendientes`
+          ? `sumó "${tituloLimpio}" a pendientes y al catálogo`
           : `agregó "${tituloLimpio}" al catálogo`
       );
 
@@ -1946,7 +2054,6 @@ export default function HomePage() {
       setEstadoPortada("");
       setBusquedaCatalogo("");
       setMostrarDesplegableCategorias(false);
-      setGuardarEnCatalogo(false);
       setNuevoEsPendiente(false);
       setMostrarFormJuego(false);
     } catch (error) {
@@ -1991,7 +2098,8 @@ export default function HomePage() {
         opinionMiaDraft[item.id] ??
         item.calificaciones[nombreUsuarioActual]?.opinion ??
         "";
-      const draftGenero = generosEdicionDraft[item.id] ?? item.genero;
+      const draftGenero =
+        (generosEdicionDraft[item.id] ?? item.genero).trim() || "General";
 
       const siguienteCalificaciones: Record<string, CalificacionJugador> = {
         ...item.calificaciones,
@@ -2010,10 +2118,17 @@ export default function HomePage() {
       }
 
       await updateDoc(doc(db, "juegos_roblox", item.id), {
-        genero: draftGenero.trim(),
+        genero: draftGenero,
         placeId: draftPlaceId,
         imagenUrl: draftImagen,
         calificaciones: siguienteCalificaciones,
+      });
+
+      await sincronizarJuegoEnCatalogoAutomatico({
+        titulo: item.titulo,
+        categoria: draftGenero,
+        placeId: draftPlaceId,
+        imagenUrl: draftImagen,
       });
 
       await registrarActividadSala(
@@ -2108,8 +2223,7 @@ export default function HomePage() {
       return;
     }
 
-    const elegido =
-      candidatos[Math.floor(Math.random() * candidatos.length)];
+    const elegido = candidatos[Math.floor(Math.random() * candidatos.length)];
 
     setPestana(elegido.pendiente ? "pendientes" : "juegos");
     setBusqueda("");
@@ -3314,9 +3428,7 @@ export default function HomePage() {
                 type="button"
                 onClick={sortearJuegoParaHoy}
                 className={`rounded-full border px-3.5 py-2 text-xs sm:text-sm font-bold transition-all ${
-                  esOscuro
-                    ? acentoActual.pillOscuro
-                    : acentoActual.pillClaro
+                  esOscuro ? acentoActual.pillOscuro : acentoActual.pillClaro
                 }`}
               >
                 🎲 ¿A qué jugamos hoy?
@@ -3730,15 +3842,9 @@ export default function HomePage() {
 
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
                 <div className="flex items-center gap-4 flex-wrap">
-                  <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={guardarEnCatalogo}
-                      onChange={(e) => setGuardarEnCatalogo(e.target.checked)}
-                      className="rounded border-slate-300"
-                    />
-                    Guardar también en el catálogo para futuras búsquedas
-                  </label>
+                  <span className="text-[11px] opacity-70">
+                    Se guarda automáticamente en el catálogo sin duplicados.
+                  </span>
 
                   <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
                     <input
