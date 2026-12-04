@@ -5,6 +5,18 @@ export type CategoriaLogro =
   | "En Pareja"
   | "Pendientes y Exploración";
 
+export type MetricaLogro =
+  | "jugados"
+  | "pendientes"
+  | "total_juegos"
+  | "resenas"
+  | "puntajes_emitidos"
+  | "categorias_distintas"
+  | "coincidencias_exactas"
+  | "cinco_estrellas"
+  | "portadas_cargadas"
+  | "con_place_id";
+
 export interface DefinicionLogro {
   id: string;
   icono: string;
@@ -12,18 +24,34 @@ export interface DefinicionLogro {
   descripcion: string;
   categoria: CategoriaLogro;
   meta: number;
-  metrica:
-    | "jugados"
-    | "pendientes"
-    | "total_juegos"
-    | "resenas"
-    | "puntajes_emitidos"
-    | "categorias_distintas"
-    | "coincidencias_exactas"
-    | "cinco_estrellas"
-    | "portadas_cargadas"
-    | "con_place_id";
+  metrica: MetricaLogro;
 }
+
+export interface OpcionMetricaLogro {
+  id: MetricaLogro;
+  etiqueta: string;
+}
+
+export const CATEGORIAS_LOGRO: CategoriaLogro[] = [
+  "Progreso",
+  "Reseñas y Puntajes",
+  "Variedad y Géneros",
+  "En Pareja",
+  "Pendientes y Exploración",
+];
+
+export const METRICAS_LOGRO: OpcionMetricaLogro[] = [
+  { id: "jugados", etiqueta: "Juegos jugados" },
+  { id: "pendientes", etiqueta: "Juegos pendientes" },
+  { id: "total_juegos", etiqueta: "Total de juegos cargados" },
+  { id: "resenas", etiqueta: "Reseñas / recuerdos" },
+  { id: "puntajes_emitidos", etiqueta: "Puntajes emitidos" },
+  { id: "categorias_distintas", etiqueta: "Categorías distintas" },
+  { id: "coincidencias_exactas", etiqueta: "Coincidencias exactas" },
+  { id: "cinco_estrellas", etiqueta: "Juegos con 4.8+ estrellas" },
+  { id: "portadas_cargadas", etiqueta: "Portadas cargadas" },
+  { id: "con_place_id", etiqueta: "Juegos con Place ID" },
+];
 
 export const LOGROS_BASE_50: DefinicionLogro[] = [
   // --- PROGRESO (1 - 10) ---
