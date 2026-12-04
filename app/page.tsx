@@ -37,6 +37,19 @@ import {
   separarCategorias,
   unirCategoriasConBarras,
 } from "@/data/categoriasRoblox50";
+import {
+  CATEGORIAS_LOGRO,
+  CategoriaLogro,
+  METRICAS_LOGRO,
+  MetricaLogro,
+} from "@/data/logrosRoblox50";
+import {
+  eliminarLogroSala,
+  guardarLogroSala,
+  LogroSala,
+  obtenerLogrosDeSala,
+} from "@/lib/logrosSala";
+import { calcularLogrosSala, LogroCalculado } from "@/lib/calcularLogros";
 
 type IntegranteDemo = "Usuario 1" | "Usuario 2";
 type PestanaActiva =
@@ -113,16 +126,6 @@ interface CategoriaExtraDoc {
   eliminada?: boolean;
 }
 
-interface LogroSala {
-  id: string;
-  icono: string;
-  titulo: string;
-  descripcion: string;
-  actual: number;
-  meta: number;
-  desbloqueado: boolean;
-}
-
 const CLAVE_ADMIN = "47987706.qb";
 const STORAGE_ADMIN_KEY = "gwom_admin_activo_v1";
 const STORAGE_DEMO_USER_KEY = "gwom_demo_user_v1";
@@ -146,7 +149,6 @@ const ICONOS_JUGADOR: Array<{
   { id: "rayo", simbolo: "⚡", etiqueta: "Rayo" },
 ];
 
-// Paleta de los 5 colores de la interfaz para los gajos de la ruleta
 const PALETA_RULETA_5_COLORES: Array<{
   id: ColorAcentoId;
   nombre: string;
@@ -465,7 +467,6 @@ function generarContrasenaAleatoria(longitud = 8): string {
   return resultado;
 }
 
-// Calcula coordenadas SVG para cada gajo de la ruleta
 function calcularCoordenadasSectorSVG(
   cx: number,
   cy: number,
@@ -675,6 +676,26 @@ export default function HomePage() {
     useState<boolean>(false);
   const [mensajeAdminCategorias, setMensajeAdminCategorias] =
     useState<string>("");
+
+  // Logros de la sala + gestión ABM (solo Administrador)
+  const [logrosDefinidosSala, setLogrosDefinidosSala] = useState<LogroSala[]>(
+    []
+  );
+  const [mostrarGestorLogrosAdmin, setMostrarGestorLogrosAdmin] =
+    useState<boolean>(false);
+  const [logroEditandoId, setLogroEditandoId] = useState<string | null>(null);
+  const [iconoLogroDraft, setIconoLogroDraft] = useState<string>("🏆");
+  const [tituloLogroDraft, setTituloLogroDraft] = useState<string>("");
+  const [descripcionLogroDraft, setDescripcionLogroDraft] =
+    useState<string>("");
+  const [categoriaLogroDraft, setCategoriaLogroDraft] =
+    useState<CategoriaLogro>("Progreso");
+  const [metricaLogroDraft, setMetricaLogroDraft] =
+    useState<MetricaLogro>("jugados");
+  const [metaLogroDraft, setMetaLogroDraft] = useState<number>(1);
+  const [guardandoLogroAdmin, setGuardandoLogroAdmin] =
+    useState<boolean>(false);
+  const [mensajeAdminLogros, setMensajeAdminLogros] = useState<string>("");
 
   // Perfil y preferencias visuales independientes por cuenta
   const [perfilActual, setPerfilActual] = useState<PerfilJugador | null>(null);
@@ -1099,6 +1120,132 @@ export default function HomePage() {
     );
     return () => unsubscribe();
   }, [tieneUsuarioSeleccionado]);
+
+  async function refrescarLogrosDeSala(idSala: string) {
+    if (!idSala) {
+      setLogrosDefinidosSala([]);
+      return;
+    }
+    try {
+      const lista = await obtenerLogrosDeSala(idSala);
+      setLogrosDefinidosSala(lista);
+    } catch (err) {
+      console.error("Error al cargar logros de la sala:", err);
+    }
+  }
+
+  useEffect(() => {
+    if (!salaActiva?.id || !tieneUsuarioSeleccionado) {
+      setLogrosDefinidosSala([]);
+      return;
+    }
+    refrescarLogrosDeSala(salaActiva.id);
+  }, [salaActiva?.id, tieneUsuarioSeleccionado]);
+
+  function limpiarFormularioLogroAdmin() {
+    setLogroEditandoId(null);
+    setIconoLogroDraft("🏆");
+    setTituloLogroDraft("");
+    setDescripcionLogroDraft("");
+    setCategoriaLogroDraft("Progreso");
+    setMetricaLogroDraft("jugados");
+    setMetaLogroDraft(1);
+  }
+
+  function prepararEdicionLogroAdmin(logro: LogroSala) {
+    setMensajeAdminLogros("");
+    setLogroEditandoId(logro.id);
+    setIconoLogroDraft(logro.icono || "🏆");
+    setTituloLogroDraft(logro.titulo);
+    setDescripcionLogroDraft(logro.descripcion);
+    setCategoriaLogroDraft(logro.categoria);
+    setMetricaLogroDraft(logro.metrica);
+    setMetaLogroDraft(logro.meta);
+  }
+
+  async function manejarGuardarLogroAdmin(e: React.FormEvent) {
+    e.preventDefault();
+    if (!esAdminActivo || !salaActiva) return;
+    setMensajeAdminLogros("");
+
+    const tituloLimpio = tituloLogroDraft.trim();
+    const descripcionLimpia = descripcionLogroDraft.trim();
+    const metaNum = Math.max(1, Number(metaLogroDraft) || 1);
+
+    if (!tituloLimpio) {
+      setMensajeAdminLogros("Escribí un título para el logro.");
+      return;
+    }
+
+    setGuardandoLogroAdmin(true);
+    try {
+      const esEdicion = Boolean(logroEditandoId);
+      const logroPrevio = logrosDefinidosSala.find(
+        (l) => l.id === logroEditandoId
+      );
+
+      await guardarLogroSala(salaActiva.id, {
+        id: logroEditandoId ?? undefined,
+        icono: iconoLogroDraft.trim() || "🏆",
+        titulo: tituloLimpio,
+        descripcion:
+          descripcionLimpia ||
+          `Alcanzar ${metaNum} en ${
+            METRICAS_LOGRO.find((m) => m.id === metricaLogroDraft)?.etiqueta ??
+            metricaLogroDraft
+          }.`,
+        categoria: categoriaLogroDraft,
+        metrica: metricaLogroDraft,
+        meta: metaNum,
+        esPersonalizado: logroPrevio?.esPersonalizado ?? !esEdicion,
+      });
+
+      await refrescarLogrosDeSala(salaActiva.id);
+      await registrarActividadSala(
+        salaActiva.id,
+        esEdicion
+          ? `modificó el logro "${tituloLimpio}"`
+          : `creó el logro "${tituloLimpio}"`
+      );
+
+      limpiarFormularioLogroAdmin();
+      setMensajeAdminLogros(
+        esEdicion
+          ? `Logro "${tituloLimpio}" actualizado.`
+          : `Logro "${tituloLimpio}" agregado a la sala.`
+      );
+    } catch (err) {
+      console.error("Error al guardar logro en sala:", err);
+      setMensajeAdminLogros(
+        "No se pudo guardar el logro. Revisá las reglas de Firestore para logros_sala."
+      );
+    } finally {
+      setGuardandoLogroAdmin(false);
+    }
+  }
+
+  async function manejarEliminarLogroAdmin(logro: LogroSala) {
+    if (!esAdminActivo || !salaActiva) return;
+    setMensajeAdminLogros("");
+    setGuardandoLogroAdmin(true);
+    try {
+      await eliminarLogroSala(salaActiva.id, logro.id, logro.esPersonalizado);
+      await refrescarLogrosDeSala(salaActiva.id);
+      await registrarActividadSala(
+        salaActiva.id,
+        `eliminó el logro "${logro.titulo}"`
+      );
+      if (logroEditandoId === logro.id) {
+        limpiarFormularioLogroAdmin();
+      }
+      setMensajeAdminLogros(`Logro "${logro.titulo}" eliminado de la sala.`);
+    } catch (err) {
+      console.error("Error al eliminar logro de la sala:", err);
+      setMensajeAdminLogros("No se pudo eliminar el logro.");
+    } finally {
+      setGuardandoLogroAdmin(false);
+    }
+  }
 
   function alternarCategoriaNuevo(categoria: string) {
     const limpia = limpiarNombreCategoria(categoria);
@@ -2255,6 +2402,8 @@ export default function HomePage() {
     setSalaActiva(null);
     setPanelConfigAbierto(false);
     setMostrarGestorCategoriasAdmin(false);
+    setMostrarGestorLogrosAdmin(false);
+    limpiarFormularioLogroAdmin();
     setEsAdminActivo(false);
     setMostrarInputAdmin(false);
     setClaveAdminIngresada("");
@@ -2704,7 +2853,6 @@ export default function HomePage() {
     [juegos]
   );
 
-  // Lista activa para la ruleta según modo ("pendientes" vs "todos")
   const candidatosRuleta = useMemo(() => {
     return modoRuletaActivo === "pendientes" ? juegosPendientes : juegos;
   }, [modoRuletaActivo, juegosPendientes, juegos]);
@@ -2729,14 +2877,11 @@ export default function HomePage() {
     const elegido = candidatosRuleta[indiceGanador];
 
     const anguloPorGajo = 360 / total;
-    // Centro del gajo ganador medido desde las 12 en punto (0°) en sentido horario
     const centroGajoDeg = indiceGanador * anguloPorGajo + anguloPorGajo / 2;
-    // Ángulo objetivo para que centroGajoDeg quede exactamente bajo la flecha superior (0° / 360°)
     const objetivoModulo = (360 - (centroGajoDeg % 360) + 360) % 360;
     const actualModulo = ((rotacionRuletaDeg % 360) + 360) % 360;
     const delta = (objetivoModulo - actualModulo + 360) % 360;
 
-    // 6 vueltas completas + ajuste exacto al centro del gajo ganador
     const nuevaRotacion = rotacionRuletaDeg + 360 * 6 + delta;
 
     setJuegoGanadorRuleta(null);
@@ -2867,129 +3012,17 @@ export default function HomePage() {
     };
   }, [juegos, juegosJugados, juegosPendientes]);
 
-  // Cálculo automático de Retos / Logros de la sala
-  const logrosSala: LogroSala[] = useMemo(() => {
-    const totalJugados = juegosJugados.length;
-    const totalSala = juegos.length;
-
-    let totalResenasEscritas = 0;
-    let juegosCincoEstrellas = 0;
-    let coincidenciasExactas = 0;
-    const categoriasUnicas = new Set<string>();
-
-    for (const j of juegos) {
-      for (const cat of separarCategorias(j.genero)) {
-        const clave = claveCategoria(cat);
-        if (clave && clave !== "general") {
-          categoriasUnicas.add(clave);
-        }
-      }
-
-      const calificacionesArr = Object.values(j.calificaciones);
-      for (const c of calificacionesArr) {
-        if (c.opinion.trim().length > 0) {
-          totalResenasEscritas += 1;
-        }
-      }
-
-      const prom = calcularPromedioGrupal(j.calificaciones);
-      if (!j.pendiente && prom !== null && prom >= 4.8) {
-        juegosCincoEstrellas += 1;
-      }
-
-      const votosPositivos = calificacionesArr.filter((c) => c.puntaje > 0);
-      if (votosPositivos.length >= 2) {
-        const primerPuntaje = votosPositivos[0].puntaje;
-        if (votosPositivos.every((v) => v.puntaje === primerPuntaje)) {
-          coincidenciasExactas += 1;
-        }
-      }
-    }
-
-    const definiciones: Array<{
-      id: string;
-      icono: string;
-      titulo: string;
-      descripcion: string;
-      actual: number;
-      meta: number;
-    }> = [
-      {
-        id: "primer-recuerdo",
-        icono: "🎮",
-        titulo: "Primer Recuerdo",
-        descripcion: "Registrar y completar el primer juego juntos en la sala.",
-        actual: Math.min(totalJugados, 1),
-        meta: 1,
-      },
-      {
-        id: "exploradores",
-        icono: "🧭",
-        titulo: "Exploradores",
-        descripcion: "Llegar a 10 juegos jugados en la sala.",
-        actual: Math.min(totalJugados, 10),
-        meta: 10,
-      },
-      {
-        id: "maraton-gamer",
-        icono: "🚀",
-        titulo: "Maratón Gamer",
-        descripcion: "Completar 25 juegos jugados en pareja.",
-        actual: Math.min(totalJugados, 25),
-        meta: 25,
-      },
-      {
-        id: "criticos-exigentes",
-        icono: "✍️",
-        titulo: "Críticos Exigentes",
-        descripcion: "Dejar 15 reseñas o recuerdos escritos en los juegos.",
-        actual: Math.min(totalResenasEscritas, 15),
-        meta: 15,
-      },
-      {
-        id: "todoterreno",
-        icono: "🌈",
-        titulo: "Todoterreno",
-        descripcion: "Probar o cargar juegos de 5 categorías distintas.",
-        actual: Math.min(categoriasUnicas.size, 5),
-        meta: 5,
-      },
-      {
-        id: "coleccionistas",
-        icono: "📚",
-        titulo: "Coleccionistas",
-        descripcion: "Tener 20 juegos cargados entre jugados y pendientes.",
-        actual: Math.min(totalSala, 20),
-        meta: 20,
-      },
-      {
-        id: "obras-maestras",
-        icono: "👑",
-        titulo: "Salón de la Fama",
-        descripcion: "Tener 3 juegos jugados con promedio perfecto (★ 4.8+).",
-        actual: Math.min(juegosCincoEstrellas, 3),
-        meta: 3,
-      },
-      {
-        id: "alma-gemela",
-        icono: "💞",
-        titulo: "Misma Sintonía",
-        descripcion: "Coincidir exactamente en el puntaje en 5 juegos.",
-        actual: Math.min(coincidenciasExactas, 5),
-        meta: 5,
-      },
-    ];
-
-    return definiciones.map((d) => ({
-      ...d,
-      desbloqueado: d.actual >= d.meta,
-    }));
-  }, [juegos, juegosJugados]);
-
-  const logrosDesbloqueadosCount = useMemo(
-    () => logrosSala.filter((l) => l.desbloqueado).length,
-    [logrosSala]
-  );
+  const { logros: logrosSala, desbloqueadosCount: logrosDesbloqueadosCount } =
+    useMemo<{
+      logros: LogroCalculado[];
+      desbloqueadosCount: number;
+    }>(() => {
+      const res = calcularLogrosSala(logrosDefinidosSala, juegos);
+      return {
+        logros: res.logros,
+        desbloqueadosCount: res.desbloqueadosCount,
+      };
+    }, [logrosDefinidosSala, juegos]);
 
   const listaParaMostrar = useMemo(() => {
     let base: JuegoRoblox[] = [];
@@ -3121,7 +3154,6 @@ export default function HomePage() {
             : "bg-white border-purple-100 text-slate-800"
         }`}
       >
-        {/* Cabecera del modal de ruleta */}
         <div className="flex items-start justify-between gap-3 border-b border-slate-200/20 pb-4">
           <div>
             <p
@@ -3154,7 +3186,6 @@ export default function HomePage() {
           </button>
         </div>
 
-        {/* Selector de modo: Pendientes vs Todos los juegos */}
         <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
@@ -3189,7 +3220,6 @@ export default function HomePage() {
           </button>
         </div>
 
-        {/* Leyenda de los 5 colores */}
         <div className="flex items-center justify-center gap-2 flex-wrap">
           {PALETA_RULETA_5_COLORES.map((c) => (
             <span
@@ -3215,9 +3245,7 @@ export default function HomePage() {
           </div>
         ) : (
           <div className="space-y-5">
-            {/* Contenedor de la Ruleta SVG + Flecha superior */}
             <div className="relative flex flex-col items-center justify-center pt-3">
-              {/* Flecha indicadora superior */}
               <div
                 aria-hidden="true"
                 className="z-20 -mb-3 flex flex-col items-center drop-shadow-md"
@@ -3225,7 +3253,6 @@ export default function HomePage() {
                 <div className="w-0 h-0 border-l-[14px] border-l-transparent border-r-[14px] border-r-transparent border-t-[24px] border-t-amber-400" />
               </div>
 
-              {/* Disco giratorio */}
               <div className="relative w-72 h-72 sm:w-80 sm:h-80 rounded-full p-2 bg-gradient-to-tr from-purple-600 via-pink-500 via-blue-600 via-emerald-500 to-sky-400 shadow-xl">
                 <svg
                   viewBox="0 0 320 320"
@@ -3248,7 +3275,6 @@ export default function HomePage() {
                         idx % PALETA_RULETA_5_COLORES.length
                       ];
 
-                    // Si hay 1 solo juego, dibujar círculo completo
                     if (total === 1) {
                       return (
                         <g key={juego.id}>
@@ -3317,7 +3343,6 @@ export default function HomePage() {
                   })}
                 </svg>
 
-                {/* Botón central para girar */}
                 <button
                   type="button"
                   disabled={girandoRuleta}
@@ -3332,13 +3357,11 @@ export default function HomePage() {
               </div>
             </div>
 
-            {/* Tarjeta ampliada del juego ganador con papelitos / fuegos artificiales */}
             {juegoGanadorRuleta && (
               <div
                 style={{ animation: "destelloGanador 1.4s ease-in-out 2" }}
                 className="relative overflow-hidden rounded-3xl border-2 border-amber-400 bg-gradient-to-br from-purple-600/20 via-pink-500/20 to-sky-500/20 p-5 shadow-xl space-y-4"
               >
-                {/* Capa de papelitos / fuegos artificiales animados */}
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-0 overflow-hidden"
@@ -3411,7 +3434,6 @@ export default function HomePage() {
               </div>
             )}
 
-            {/* Lista de juegos incluidos en esta ruleta */}
             <div className={`rounded-2xl border p-3.5 space-y-2 ${superficieSub}`}>
               <div className="flex items-center justify-between text-xs font-bold">
                 <span>
@@ -3446,6 +3468,243 @@ export default function HomePage() {
             </div>
           </div>
         )}
+      </div>
+    </div>
+  );
+
+  // Modal exclusivo de Administrador para agregar, modificar y eliminar logros de la sala
+  const modalLogrosAdmin = esAdminActivo && salaActiva && mostrarGestorLogrosAdmin && (
+    <div className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4">
+      <div
+        className={`w-full max-w-2xl rounded-3xl border shadow-2xl p-6 space-y-5 max-h-[90vh] overflow-y-auto ${
+          esOscuro
+            ? "bg-slate-900 border-slate-700 text-slate-100"
+            : "bg-white border-purple-100 text-slate-800"
+        }`}
+      >
+        <div className="flex items-start justify-between gap-3 border-b border-slate-200/20 pb-4">
+          <div>
+            <p className="text-xs font-extrabold uppercase tracking-wider text-amber-400">
+              🛡️ Exclusivo Administrador · {salaActiva.nombre}
+            </p>
+            <h2 className="text-xl font-extrabold mt-0.5">
+              Gestionar Logros ({logrosDefinidosSala.length})
+            </h2>
+            <p className="text-xs opacity-70 mt-0.5">
+              Agregá logros nuevos, editá los existentes o quitá logros solo en
+              esta sala.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setMostrarGestorLogrosAdmin(false);
+              limpiarFormularioLogroAdmin();
+              setMensajeAdminLogros("");
+            }}
+            className="rounded-xl px-2.5 py-1.5 text-xs font-bold opacity-70 hover:opacity-100 border border-slate-300/30"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form
+          onSubmit={manejarGuardarLogroAdmin}
+          className={`rounded-2xl border p-4 space-y-3 ${superficieSub}`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-extrabold uppercase tracking-wider opacity-85">
+              {logroEditandoId ? "Modificar logro" : "Crear nuevo logro"}
+            </span>
+            {logroEditandoId && (
+              <button
+                type="button"
+                onClick={limpiarFormularioLogroAdmin}
+                className="text-xs underline opacity-75 hover:opacity-100"
+              >
+                Cancelar edición
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+            <div>
+              <label className="block text-[11px] font-semibold mb-1">
+                Ícono
+              </label>
+              <input
+                type="text"
+                value={iconoLogroDraft}
+                onChange={(e) => setIconoLogroDraft(e.target.value)}
+                maxLength={6}
+                className={`w-full rounded-xl border px-3 py-2 text-sm text-center ${
+                  esOscuro
+                    ? "bg-slate-900 border-slate-700 text-white"
+                    : "bg-white border-slate-200 text-slate-800"
+                }`}
+              />
+            </div>
+
+            <div className="sm:col-span-3">
+              <label className="block text-[11px] font-semibold mb-1">
+                Título del logro
+              </label>
+              <input
+                type="text"
+                value={tituloLogroDraft}
+                onChange={(e) => setTituloLogroDraft(e.target.value)}
+                placeholder="Ej: Maestros de la Ruleta"
+                className={`w-full rounded-xl border px-3 py-2 text-sm ${
+                  esOscuro
+                    ? "bg-slate-900 border-slate-700 text-white"
+                    : "bg-white border-slate-200 text-slate-800"
+                }`}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold mb-1">
+              Descripción
+            </label>
+            <input
+              type="text"
+              value={descripcionLogroDraft}
+              onChange={(e) => setDescripcionLogroDraft(e.target.value)}
+              placeholder="Ej: Completar 15 juegos jugados en la sala."
+              className={`w-full rounded-xl border px-3 py-2 text-sm ${
+                esOscuro
+                  ? "bg-slate-900 border-slate-700 text-white"
+                  : "bg-white border-slate-200 text-slate-800"
+              }`}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div>
+              <label className="block text-[11px] font-semibold mb-1">
+                Categoría
+              </label>
+              <select
+                value={categoriaLogroDraft}
+                onChange={(e) =>
+                  setCategoriaLogroDraft(e.target.value as CategoriaLogro)
+                }
+                className={`w-full rounded-xl border px-2.5 py-2 text-xs font-bold ${
+                  esOscuro
+                    ? "bg-slate-900 border-slate-700 text-white"
+                    : "bg-white border-slate-200 text-slate-800"
+                }`}
+              >
+                {CATEGORIAS_LOGRO.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold mb-1">
+                Métrica
+              </label>
+              <select
+                value={metricaLogroDraft}
+                onChange={(e) =>
+                  setMetricaLogroDraft(e.target.value as MetricaLogro)
+                }
+                className={`w-full rounded-xl border px-2.5 py-2 text-xs font-bold ${
+                  esOscuro
+                    ? "bg-slate-900 border-slate-700 text-white"
+                    : "bg-white border-slate-200 text-slate-800"
+                }`}
+              >
+                {METRICAS_LOGRO.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.etiqueta}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold mb-1">
+                Meta
+              </label>
+              <input
+                type="number"
+                min={1}
+                value={metaLogroDraft}
+                onChange={(e) =>
+                  setMetaLogroDraft(Math.max(1, Number(e.target.value) || 1))
+                }
+                className={`w-full rounded-xl border px-3 py-2 text-sm ${
+                  esOscuro
+                    ? "bg-slate-900 border-slate-700 text-white"
+                    : "bg-white border-slate-200 text-slate-800"
+                }`}
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end pt-1">
+            <button
+              type="submit"
+              disabled={guardandoLogroAdmin || !tituloLogroDraft.trim()}
+              className={`rounded-xl px-4 py-2 text-xs font-bold shadow-xs disabled:opacity-50 ${acentoActual.botonPrimario}`}
+            >
+              {guardandoLogroAdmin
+                ? "Guardando..."
+                : logroEditandoId
+                  ? "Guardar cambios"
+                  : "+ Agregar logro"}
+            </button>
+          </div>
+        </form>
+
+        {mensajeAdminLogros && (
+          <p className="text-xs font-bold rounded-xl border px-3 py-2 bg-amber-500/10 border-amber-500/30 text-amber-300">
+            {mensajeAdminLogros}
+          </p>
+        )}
+
+        <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+          {logrosDefinidosSala.map((logro) => (
+            <div
+              key={logro.id}
+              className={`rounded-2xl border px-3.5 py-2.5 flex items-center justify-between gap-3 ${superficieSub}`}
+            >
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold truncate">
+                  {logro.icono} {logro.titulo}{" "}
+                  <span className="opacity-65 font-semibold">
+                    (Meta: {logro.meta} · {logro.metrica})
+                  </span>
+                </p>
+                <p className="text-[11px] opacity-75 truncate">
+                  {logro.descripcion}
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => prepararEdicionLogroAdmin(logro)}
+                  className="px-2.5 py-1 rounded-lg border border-slate-400/30 text-xs font-bold hover:bg-purple-500/15"
+                >
+                  ✎
+                </button>
+                <button
+                  type="button"
+                  disabled={guardandoLogroAdmin}
+                  onClick={() => manejarEliminarLogroAdmin(logro)}
+                  className="px-2.5 py-1 rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-400 text-xs font-bold hover:bg-rose-500/20 disabled:opacity-40"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -3604,7 +3863,7 @@ export default function HomePage() {
                     type="button"
                     disabled={guardandoCategoriaAdmin}
                     onClick={() => manejarEliminarCategoriaAdmin(cat)}
-                    className="px-2 py-1.5 border-l border-slate-400/20 text-rose-400 hover:bg-rose-500/20 disabled:opacity-40 transition-colors"
+                    className="px-2.5 py-1.5 border-l border-slate-400/20 text-rose-400 hover:bg-rose-500/20 disabled:opacity-40 transition-colors"
                     title={`Eliminar "${cat}"`}
                   >
                     ✕
@@ -4555,6 +4814,7 @@ export default function HomePage() {
     <main className={`min-h-screen ${fondoApp} ${claseTamanoBase} pb-14`}>
       {modalConfiguracion}
       {modalCategoriasAdmin}
+      {modalLogrosAdmin}
       {modalRuleta}
 
       <div className="max-w-6xl mx-auto px-3 sm:px-8 pt-5 sm:pt-6 space-y-5">
@@ -4574,16 +4834,30 @@ export default function HomePage() {
 
           <div className="flex items-center gap-2 flex-wrap">
             {esAdminActivo && (
-              <button
-                type="button"
-                onClick={() => {
-                  setMensajeAdminCategorias("");
-                  setMostrarGestorCategoriasAdmin(true);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-full border border-blue-400/50 bg-blue-500/15 text-blue-300 hover:bg-blue-500/25 px-3 py-1 text-xs font-bold transition-all"
-              >
-                <span>🏷️ Gestionar categorías</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMensajeAdminCategorias("");
+                    setMostrarGestorCategoriasAdmin(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-blue-400/50 bg-blue-500/15 text-blue-300 hover:bg-blue-500/25 px-3 py-1 text-xs font-bold transition-all"
+                >
+                  <span>🏷️ Gestionar categorías</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMensajeAdminLogros("");
+                    limpiarFormularioLogroAdmin();
+                    setMostrarGestorLogrosAdmin(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/50 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 px-3 py-1 text-xs font-bold transition-all"
+                >
+                  <span>🏆 Gestionar logros</span>
+                </button>
+              </>
             )}
 
             <button
@@ -4653,7 +4927,6 @@ export default function HomePage() {
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
-              {/* Ruleta con TODOS los juegos (Pendientes + Jugados) */}
               <button
                 type="button"
                 onClick={() => abrirModalRuleta("todos")}
@@ -4752,7 +5025,6 @@ export default function HomePage() {
           </nav>
         </header>
 
-        {/* Banner dedicado dentro de la pestaña Juegos Pendientes para abrir su Ruleta */}
         {pestana === "pendientes" && (
           <div
             className={`rounded-3xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${superficieCard}`}
@@ -5180,10 +5452,6 @@ export default function HomePage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {logrosSala.map((logro) => {
-                const porcentaje = Math.min(
-                  100,
-                  Math.round((logro.actual / logro.meta) * 100)
-                );
                 return (
                   <article
                     key={logro.id}
@@ -5227,12 +5495,12 @@ export default function HomePage() {
                       <div className="flex items-center justify-between text-xs font-bold">
                         <span>Progreso</span>
                         <span>
-                          {logro.actual} / {logro.meta}
+                          {logro.actualClamped} / {logro.meta}
                         </span>
                       </div>
                       <div className="w-full h-2 rounded-full bg-slate-400/20 overflow-hidden">
                         <div
-                          style={{ width: `${porcentaje}%` }}
+                          style={{ width: `${logro.porcentaje}%` }}
                           className={`h-full rounded-full transition-all ${
                             logro.desbloqueado
                               ? "bg-gradient-to-r from-amber-400 to-emerald-400"
