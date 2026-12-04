@@ -30,6 +30,13 @@ import {
   CATALOGO_ROBLOX_100,
   JuegoCatalogoRoblox,
 } from "@/data/catalogoRoblox100";
+import {
+  CATEGORIAS_BASE_50,
+  limpiarNombreCategoria,
+  claveCategoria,
+  separarCategorias,
+  unirCategoriasConBarras,
+} from "@/data/categoriasRoblox50";
 
 type IntegranteDemo = "Usuario 1" | "Usuario 2";
 type PestanaActiva =
@@ -95,6 +102,12 @@ interface JuegoRoblox {
   pendiente: boolean;
   calificaciones: Record<string, CalificacionJugador>;
   creadoEnMs: number;
+}
+
+interface CategoriaExtraDoc {
+  id: string;
+  nombre: string;
+  reemplazaClave?: string;
 }
 
 const CLAVE_ADMIN = "47987706.qb";
@@ -559,6 +572,8 @@ function extraerCalificacionesDesdeDoc(
 export default function HomePage() {
   const formAgregarRef = useRef<HTMLFormElement | null>(null);
   const tituloInputRef = useRef<HTMLInputElement | null>(null);
+  const selectorCatNuevoRef = useRef<HTMLDivElement | null>(null);
+  const selectorCatEditarRef = useRef<HTMLDivElement | null>(null);
 
   // Sesión / acceso inicial
   const [usuarioGoogle, setUsuarioGoogle] = useState<User | null>(null);
@@ -583,6 +598,22 @@ export default function HomePage() {
   const [mostrarInputAdmin, setMostrarInputAdmin] = useState<boolean>(false);
   const [claveAdminIngresada, setClaveAdminIngresada] = useState<string>("");
   const [verClaveAdmin, setVerClaveAdmin] = useState<boolean>(false);
+
+  // Gestión de categorías (solo Administrador)
+  const [categoriasExtra, setCategoriasExtra] = useState<CategoriaExtraDoc[]>(
+    []
+  );
+  const [mostrarGestorCategoriasAdmin, setMostrarGestorCategoriasAdmin] =
+    useState<boolean>(false);
+  const [nuevaCategoriaAdmin, setNuevaCategoriaAdmin] = useState<string>("");
+  const [categoriaAEditarClave, setCategoriaAEditarClave] =
+    useState<string>("");
+  const [nombreEditadoCategoriaAdmin, setNombreEditadoCategoriaAdmin] =
+    useState<string>("");
+  const [guardandoCategoriaAdmin, setGuardandoCategoriaAdmin] =
+    useState<boolean>(false);
+  const [mensajeAdminCategorias, setMensajeAdminCategorias] =
+    useState<string>("");
 
   // Perfil y preferencias visuales independientes por cuenta
   const [perfilActual, setPerfilActual] = useState<PerfilJugador | null>(null);
@@ -663,13 +694,20 @@ export default function HomePage() {
   const [busquedaCatalogo, setBusquedaCatalogo] = useState<string>("");
   const [mostrarDesplegableCategorias, setMostrarDesplegableCategorias] =
     useState<boolean>(false);
+  const [filtroCategoriasNuevo, setFiltroCategoriasNuevo] =
+    useState<string>("");
+  const [mostrarDesplegableCategoriasEditar, setMostrarDesplegableCategoriasEditar] =
+    useState<boolean>(false);
+  const [filtroCategoriasEditar, setFiltroCategoriasEditar] =
+    useState<string>("");
   const [placeIdConsulta, setPlaceIdConsulta] = useState<string>("");
   const [buscandoPortada, setBuscandoPortada] = useState<boolean>(false);
   const [estadoPortada, setEstadoPortada] = useState<string>("");
 
   // Formulario para agregar nuevo juego dentro de la sala
   const [nuevoTitulo, setNuevoTitulo] = useState("");
-  const [nuevoGenero, setNuevoGenero] = useState("");
+  const [categoriasSeleccionadasNuevo, setCategoriasSeleccionadasNuevo] =
+    useState<string[]>([]);
   const [nuevaImagenUrl, setNuevaImagenUrl] = useState("");
   const [nuevoEsPendiente, setNuevoEsPendiente] = useState(false);
   const [creandoJuego, setCreandoJuego] = useState(false);
@@ -814,34 +852,70 @@ export default function HomePage() {
     return mapa;
   }, [catalogoCompleto]);
 
+  // Lista unificada de categorías individuales (sin barras) desde archivo base + Firestore
   const categoriasDisponibles = useMemo(() => {
-    const mapa = new Map<string, string>();
-    for (const item of catalogoCompleto) {
-      const cat = item.categoria.trim();
-      if (cat) {
-        const key = cat.toLowerCase();
-        if (!mapa.has(key)) mapa.set(key, cat);
-      }
-    }
-    for (const j of juegos) {
-      const cat = j.genero.trim();
-      if (cat && cat.toLowerCase() !== "general") {
-        const key = cat.toLowerCase();
-        if (!mapa.has(key)) mapa.set(key, cat);
-      }
-    }
-    return Array.from(mapa.values()).sort((a, b) =>
-      a.localeCompare(b, "es", { sensitivity: "base" })
-    );
-  }, [catalogoCompleto, juegos]);
+    const lista: string[] = [];
+    const vistas = new Set<string>();
+    const clavesReemplazadas = new Set<string>();
 
-  const categoriasFiltradas = useMemo(() => {
-    const q = nuevoGenero.trim().toLowerCase();
+    for (const extra of categoriasExtra) {
+      if (extra.reemplazaClave) {
+        clavesReemplazadas.add(extra.reemplazaClave);
+      }
+    }
+
+    const agregarSiNoExiste = (raw: string, ignorarSiReemplazada = false) => {
+      const limpia = limpiarNombreCategoria(raw);
+      const clave = claveCategoria(limpia);
+      if (!limpia || !clave || clave === "general" || vistas.has(clave)) return;
+      if (ignorarSiReemplazada && clavesReemplazadas.has(clave)) return;
+      vistas.add(clave);
+      lista.push(limpia);
+    };
+
+    // 1) Las 50 categorías base del archivo (respetando renombrados hechos por Admin)
+    for (const base of CATEGORIAS_BASE_50) {
+      const claveBase = claveCategoria(base);
+      const reemplazo = categoriasExtra.find(
+        (e) => e.reemplazaClave === claveBase
+      );
+      if (reemplazo) {
+        agregarSiNoExiste(reemplazo.nombre, false);
+      } else {
+        agregarSiNoExiste(base, true);
+      }
+    }
+
+    // 2) Nuevas categorías creadas por el Administrador en Firestore
+    for (const extra of categoriasExtra) {
+      agregarSiNoExiste(extra.nombre, false);
+    }
+
+    // 3) Cualquier categoría individual ya presente en juegos guardados
+    for (const j of juegos) {
+      for (const parte of separarCategorias(j.genero)) {
+        agregarSiNoExiste(parte, true);
+      }
+    }
+
+    return lista;
+  }, [categoriasExtra, juegos]);
+
+  const categoriasFiltradasNuevo = useMemo(() => {
+    const q = claveCategoria(filtroCategoriasNuevo);
     if (!q) return categoriasDisponibles;
     return categoriasDisponibles.filter((cat) =>
-      cat.toLowerCase().includes(q)
+      claveCategoria(cat).includes(q)
     );
-  }, [nuevoGenero, categoriasDisponibles]);
+  }, [filtroCategoriasNuevo, categoriasDisponibles]);
+
+  const categoriasFiltradasEditar = useMemo(() => {
+    const q = claveCategoria(filtroCategoriasEditar);
+    if (!q) return categoriasDisponibles;
+    return categoriasDisponibles.filter((cat) =>
+      claveCategoria(cat).includes(q)
+    );
+  }, [filtroCategoriasEditar, categoriasDisponibles]);
 
   const sugerenciasCatalogo = useMemo(() => {
     const q = busquedaCatalogo.trim().toLowerCase();
@@ -855,6 +929,55 @@ export default function HomePage() {
       )
       .slice(0, 8);
   }, [busquedaCatalogo, catalogoCompleto]);
+
+  // Cierra desplegables de categorías si se hace clic fuera
+  useEffect(() => {
+    function manejarClickFuera(event: MouseEvent) {
+      const target = event.target as Node;
+      if (
+        selectorCatNuevoRef.current &&
+        !selectorCatNuevoRef.current.contains(target)
+      ) {
+        setMostrarDesplegableCategorias(false);
+      }
+      if (
+        selectorCatEditarRef.current &&
+        !selectorCatEditarRef.current.contains(target)
+      ) {
+        setMostrarDesplegableCategoriasEditar(false);
+      }
+    }
+
+    document.addEventListener("mousedown", manejarClickFuera);
+    return () => document.removeEventListener("mousedown", manejarClickFuera);
+  }, []);
+
+  // Escucha categorías extra/modificadas en Firestore
+  useEffect(() => {
+    if (!tieneUsuarioSeleccionado) return;
+    const unsubscribe = onSnapshot(
+      collection(db, "categorias_extra"),
+      (snapshot) => {
+        const extras: CategoriaExtraDoc[] = snapshot.docs
+          .map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              nombre: limpiarNombreCategoria(String(data.nombre ?? "")),
+              reemplazaClave: data.reemplazaClave
+                ? String(data.reemplazaClave)
+                : undefined,
+            };
+          })
+          .filter((item) => item.nombre.length > 0);
+        setCategoriasExtra(extras);
+      },
+      (err) => {
+        console.error("Error leyendo categorias_extra:", err);
+      }
+    );
+    return () => unsubscribe();
+  }, [tieneUsuarioSeleccionado]);
 
   useEffect(() => {
     if (!tieneUsuarioSeleccionado) return;
@@ -870,7 +993,10 @@ export default function HomePage() {
           return {
             id: d.id,
             titulo: String(data.titulo ?? "").trim(),
-            categoria: String(data.categoria ?? "").trim() || "General",
+            categoria:
+              unirCategoriasConBarras(
+                separarCategorias(String(data.categoria ?? ""))
+              ) || "General",
             placeId,
             universeId: String(data.universeId ?? "").trim(),
             imagenOficialApi: imagenGuardada,
@@ -887,6 +1013,164 @@ export default function HomePage() {
     return () => unsubscribe();
   }, [tieneUsuarioSeleccionado]);
 
+  function alternarCategoriaNuevo(categoria: string) {
+    const limpia = limpiarNombreCategoria(categoria);
+    const clave = claveCategoria(limpia);
+    if (!limpia || !clave) return;
+
+    setCategoriasSeleccionadasNuevo((prev) => {
+      const existe = prev.some((c) => claveCategoria(c) === clave);
+      if (existe) {
+        return prev.filter((c) => claveCategoria(c) !== clave);
+      }
+      return [...prev, limpia];
+    });
+  }
+
+  function alternarCategoriaEditar(juegoId: string, categoria: string) {
+    const limpia = limpiarNombreCategoria(categoria);
+    const clave = claveCategoria(limpia);
+    if (!limpia || !clave) return;
+
+    setGenerosEdicionDraft((prev) => {
+      const actualStr = prev[juegoId] ?? "";
+      const listaActual = separarCategorias(actualStr).filter(
+        (c) => claveCategoria(c) !== "general"
+      );
+      const existe = listaActual.some((c) => claveCategoria(c) === clave);
+      const siguienteLista = existe
+        ? listaActual.filter((c) => claveCategoria(c) !== clave)
+        : [...listaActual, limpia];
+      return {
+        ...prev,
+        [juegoId]: unirCategoriasConBarras(siguienteLista),
+      };
+    });
+  }
+
+  // Gestión exclusiva de Administrador: Agregar nueva categoría
+  async function manejarAgregarCategoriaAdmin(e: React.FormEvent) {
+    e.preventDefault();
+    if (!esAdminActivo) return;
+    setMensajeAdminCategorias("");
+
+    const limpia = limpiarNombreCategoria(nuevaCategoriaAdmin);
+    const clave = claveCategoria(limpia);
+    if (!limpia || !clave) {
+      setMensajeAdminCategorias("Escribí el nombre de la nueva categoría.");
+      return;
+    }
+
+    const yaExiste = categoriasDisponibles.some(
+      (c) => claveCategoria(c) === clave
+    );
+    if (yaExiste) {
+      setMensajeAdminCategorias(`La categoría "${limpia}" ya existe en la lista.`);
+      return;
+    }
+
+    setGuardandoCategoriaAdmin(true);
+    try {
+      await addDoc(collection(db, "categorias_extra"), {
+        nombre: limpia,
+        clave,
+        creadoEn: serverTimestamp(),
+      });
+      setNuevaCategoriaAdmin("");
+      setMensajeAdminCategorias(`Categoría "${limpia}" agregada a la lista.`);
+      if (salaActiva) {
+        await registrarActividadSala(
+          salaActiva.id,
+          `agregó la categoría "${limpia}"`
+        );
+      }
+    } catch (err) {
+      console.error("Error al agregar categoría como admin:", err);
+      setMensajeAdminCategorias("No se pudo agregar la categoría.");
+    } finally {
+      setGuardandoCategoriaAdmin(false);
+    }
+  }
+
+  // Gestión exclusiva de Administrador: Modificar/renombrar categoría existente
+  async function manejarModificarCategoriaAdmin(e: React.FormEvent) {
+    e.preventDefault();
+    if (!esAdminActivo || !categoriaAEditarClave) return;
+    setMensajeAdminCategorias("");
+
+    const nuevoNombre = limpiarNombreCategoria(nombreEditadoCategoriaAdmin);
+    const nuevaClave = claveCategoria(nuevoNombre);
+    if (!nuevoNombre || !nuevaClave) {
+      setMensajeAdminCategorias("Escribí el nuevo nombre para la categoría.");
+      return;
+    }
+
+    const colisionaConOtra = categoriasDisponibles.some((c) => {
+      const cl = claveCategoria(c);
+      return cl === nuevaClave && cl !== categoriaAEditarClave;
+    });
+    if (colisionaConOtra) {
+      setMensajeAdminCategorias(
+        `Ya existe otra categoría llamada "${nuevoNombre}".`
+      );
+      return;
+    }
+
+    setGuardandoCategoriaAdmin(true);
+    try {
+      const existenteExtra = categoriasExtra.find(
+        (c) =>
+          claveCategoria(c.nombre) === categoriaAEditarClave ||
+          c.reemplazaClave === categoriaAEditarClave
+      );
+
+      if (existenteExtra) {
+        await updateDoc(doc(db, "categorias_extra", existenteExtra.id), {
+          nombre: nuevoNombre,
+          clave: nuevaClave,
+          actualizadoEn: serverTimestamp(),
+        });
+      } else {
+        await addDoc(collection(db, "categorias_extra"), {
+          nombre: nuevoNombre,
+          clave: nuevaClave,
+          reemplazaClave: categoriaAEditarClave,
+          creadoEn: serverTimestamp(),
+        });
+      }
+
+      if (salaActiva) {
+        for (const juego of juegos) {
+          const partes = separarCategorias(juego.genero);
+          const tieneCategoria = partes.some(
+            (p) => claveCategoria(p) === categoriaAEditarClave
+          );
+          if (tieneCategoria) {
+            const actualizadas = partes.map((p) =>
+              claveCategoria(p) === categoriaAEditarClave ? nuevoNombre : p
+            );
+            await updateDoc(doc(db, "juegos_roblox", juego.id), {
+              genero: unirCategoriasConBarras(actualizadas),
+            });
+          }
+        }
+        await registrarActividadSala(
+          salaActiva.id,
+          `modificó una categoría a "${nuevoNombre}"`
+        );
+      }
+
+      setCategoriaAEditarClave("");
+      setNombreEditadoCategoriaAdmin("");
+      setMensajeAdminCategorias(`Categoría actualizada a "${nuevoNombre}".`);
+    } catch (err) {
+      console.error("Error al modificar categoría como admin:", err);
+      setMensajeAdminCategorias("No se pudo modificar la categoría.");
+    } finally {
+      setGuardandoCategoriaAdmin(false);
+    }
+  }
+
   async function sincronizarJuegoEnCatalogoAutomatico(datos: {
     titulo: string;
     categoria: string;
@@ -898,7 +1182,8 @@ export default function HomePage() {
     if (!claveTitulo) return;
 
     const placeIdLimpio = normalizarPlaceId(datos.placeId);
-    const categoriaLimpia = datos.categoria.trim() || "General";
+    const categoriaLimpia =
+      unirCategoriasConBarras(separarCategorias(datos.categoria)) || "General";
     const imagenLimpia = normalizarUrlSegura(datos.imagenUrl);
 
     const snapshotExtra = await getDocs(collection(db, "catalogo_juegos_extra"));
@@ -915,20 +1200,15 @@ export default function HomePage() {
     if (coincidenciaExtra) {
       const dataActual = coincidenciaExtra.data();
       const actualizacion: Record<string, unknown> = {};
-      if (
-        categoriaLimpia &&
-        categoriaLimpia.toLowerCase() !== "general" &&
-        (!dataActual.categoria ||
-          String(dataActual.categoria).toLowerCase() === "general")
-      ) {
-        actualizacion.categoria = categoriaLimpia;
-      } else if (categoriaLimpia) {
+      if (categoriaLimpia) {
         actualizacion.categoria = categoriaLimpia;
       }
-      if (placeIdLimpio && !normalizarPlaceId(String(dataActual.placeId ?? ""))) {
+      if (placeIdLimpio) {
         actualizacion.placeId = placeIdLimpio;
-      } else if (placeIdLimpio) {
-        actualizacion.placeId = placeIdLimpio;
+      } else if (normalizarPlaceId(String(dataActual.placeId ?? ""))) {
+        actualizacion.placeId = normalizarPlaceId(
+          String(dataActual.placeId ?? "")
+        );
       }
       if (imagenLimpia) {
         actualizacion.imagenUrl = imagenLimpia;
@@ -1022,7 +1302,10 @@ export default function HomePage() {
   async function seleccionarJuegoDelCatalogo(juego: JuegoCatalogoRoblox) {
     const pid = normalizarPlaceId(juego.placeId);
     setNuevoTitulo(juego.titulo);
-    setNuevoGenero(juego.categoria);
+    const partesCat = separarCategorias(juego.categoria).filter(
+      (c) => claveCategoria(c) !== "general"
+    );
+    setCategoriasSeleccionadasNuevo(partesCat);
     setMostrarDesplegableCategorias(false);
     setPlaceIdConsulta(pid);
     setEstadoPortada("");
@@ -1520,12 +1803,15 @@ export default function HomePage() {
           placeIdGuardado ||
           mapaPlaceIdPorTitulo.get(normalizarClaveJuego(titulo)) ||
           "";
+        const generoFormateado =
+          unirCategoriasConBarras(separarCategorias(String(data.genero ?? ""))) ||
+          "General";
 
         return {
           id: documento.id,
           salaId: String(data.salaId ?? ""),
           titulo,
-          genero: String(data.genero ?? ""),
+          genero: generoFormateado,
           placeId: placeIdResuelto,
           imagenUrl: normalizarUrlSegura(String(data.imagenUrl ?? "")),
           pendiente: Boolean(data.pendiente ?? false),
@@ -1781,6 +2067,7 @@ export default function HomePage() {
     setMensajeSorteo("");
     setSalaActiva(null);
     setPanelConfigAbierto(false);
+    setMostrarGestorCategoriasAdmin(false);
     setEsAdminActivo(false);
     setMostrarInputAdmin(false);
     setClaveAdminIngresada("");
@@ -1988,7 +2275,8 @@ export default function HomePage() {
 
     const tituloLimpio = nuevoTitulo.trim();
     const claveTitulo = normalizarClaveJuego(tituloLimpio);
-    const generoLimpio = nuevoGenero.trim() || "General";
+    const generoLimpio =
+      unirCategoriasConBarras(categoriasSeleccionadasNuevo) || "General";
     const imagenCruda = nuevaImagenUrl.trim();
     const imagenLimpia = normalizarUrlSegura(imagenCruda);
     const placeIdLimpio =
@@ -2048,7 +2336,8 @@ export default function HomePage() {
       );
 
       setNuevoTitulo("");
-      setNuevoGenero("");
+      setCategoriasSeleccionadasNuevo([]);
+      setFiltroCategoriasNuevo("");
       setNuevaImagenUrl("");
       setPlaceIdConsulta("");
       setEstadoPortada("");
@@ -2099,7 +2388,9 @@ export default function HomePage() {
         item.calificaciones[nombreUsuarioActual]?.opinion ??
         "";
       const draftGenero =
-        (generosEdicionDraft[item.id] ?? item.genero).trim() || "General";
+        unirCategoriasConBarras(
+          separarCategorias(generosEdicionDraft[item.id] ?? item.genero)
+        ) || "General";
 
       const siguienteCalificaciones: Record<string, CalificacionJugador> = {
         ...item.calificaciones,
@@ -2130,6 +2421,8 @@ export default function HomePage() {
         placeId: draftPlaceId,
         imagenUrl: draftImagen,
       });
+
+      setMostrarDesplegableCategoriasEditar(false);
 
       await registrarActividadSala(
         salaActiva.id,
@@ -2420,6 +2713,163 @@ export default function HomePage() {
   const superficieSub = esOscuro
     ? "bg-slate-800/70 border-slate-700/80 text-slate-200"
     : "bg-purple-50/55 border-purple-100 text-slate-700";
+
+  // Modal exclusivo de Administrador para agregar y modificar categorías
+  const modalCategoriasAdmin = esAdminActivo && mostrarGestorCategoriasAdmin && (
+    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+      <div
+        className={`w-full max-w-xl rounded-3xl border shadow-2xl p-6 space-y-5 max-h-[90vh] overflow-y-auto ${
+          esOscuro
+            ? "bg-slate-900 border-slate-700 text-slate-100"
+            : "bg-white border-purple-100 text-slate-800"
+        }`}
+      >
+        <div className="flex items-start justify-between gap-3 border-b border-slate-200/20 pb-4">
+          <div>
+            <p className="text-xs font-extrabold uppercase tracking-wider text-blue-400">
+              🛡️ Exclusivo Administrador
+            </p>
+            <h2 className="text-xl font-extrabold mt-0.5">
+              Gestionar Categorías ({categoriasDisponibles.length})
+            </h2>
+            <p className="text-xs opacity-70 mt-0.5">
+              Agregá nuevas categorías individuales o renombrá las existentes.
+              Luego los jugadores pueden combinar varias con barras (/).
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setMostrarGestorCategoriasAdmin(false);
+              setCategoriaAEditarClave("");
+              setNombreEditadoCategoriaAdmin("");
+              setMensajeAdminCategorias("");
+            }}
+            className="rounded-xl px-2.5 py-1.5 text-xs font-bold opacity-70 hover:opacity-100 border border-slate-300/30"
+          >
+            ✕
+          </button>
+        </div>
+
+        {/* Formulario para agregar nueva categoría */}
+        <form
+          onSubmit={manejarAgregarCategoriaAdmin}
+          className={`rounded-2xl border p-4 space-y-2.5 ${superficieSub}`}
+        >
+          <label className="block text-xs font-extrabold uppercase tracking-wider opacity-80">
+            Agregar nueva categoría
+          </label>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={nuevaCategoriaAdmin}
+              onChange={(e) => setNuevaCategoriaAdmin(e.target.value)}
+              placeholder="Ej: Cooperativo, Battle Royale, Ritmo..."
+              className={`flex-1 rounded-xl border px-3.5 py-2 text-sm focus:outline-none ${
+                esOscuro
+                  ? "bg-slate-900 border-slate-700 text-white"
+                  : "bg-white border-slate-200 text-slate-800"
+              }`}
+            />
+            <button
+              type="submit"
+              disabled={guardandoCategoriaAdmin || !nuevaCategoriaAdmin.trim()}
+              className={`rounded-xl px-4 py-2 text-xs font-bold shadow-xs disabled:opacity-50 ${acentoActual.botonPrimario}`}
+            >
+              + Agregar
+            </button>
+          </div>
+        </form>
+
+        {/* Formulario para modificar una categoría seleccionada */}
+        {categoriaAEditarClave && (
+          <form
+            onSubmit={manejarModificarCategoriaAdmin}
+            className={`rounded-2xl border p-4 space-y-2.5 ${superficieSub}`}
+          >
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-extrabold uppercase tracking-wider opacity-80">
+                Modificar categoría seleccionada
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  setCategoriaAEditarClave("");
+                  setNombreEditadoCategoriaAdmin("");
+                }}
+                className="text-xs underline opacity-75 hover:opacity-100"
+              >
+                Cancelar edición
+              </button>
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={nombreEditadoCategoriaAdmin}
+                onChange={(e) =>
+                  setNombreEditadoCategoriaAdmin(e.target.value)
+                }
+                placeholder="Nuevo nombre de la categoría"
+                className={`flex-1 rounded-xl border px-3.5 py-2 text-sm focus:outline-none ${
+                  esOscuro
+                    ? "bg-slate-900 border-slate-700 text-white"
+                    : "bg-white border-slate-200 text-slate-800"
+                }`}
+              />
+              <button
+                type="submit"
+                disabled={
+                  guardandoCategoriaAdmin || !nombreEditadoCategoriaAdmin.trim()
+                }
+                className="rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 text-xs font-bold shadow-xs disabled:opacity-50"
+              >
+                Guardar cambio
+              </button>
+            </div>
+          </form>
+        )}
+
+        {mensajeAdminCategorias && (
+          <p className="text-xs font-bold rounded-xl border px-3 py-2 bg-blue-500/10 border-blue-500/30 text-blue-400">
+            {mensajeAdminCategorias}
+          </p>
+        )}
+
+        {/* Listado de categorías disponibles para tocar y editar */}
+        <div className="space-y-2">
+          <p className="text-xs font-bold opacity-75">
+            Tocá cualquier categoría para modificar su nombre:
+          </p>
+          <div className="flex flex-wrap gap-1.5 max-h-64 overflow-y-auto p-1">
+            {categoriasDisponibles.map((cat) => {
+              const clave = claveCategoria(cat);
+              const enEdicion = categoriaAEditarClave === clave;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => {
+                    setMensajeAdminCategorias("");
+                    setCategoriaAEditarClave(clave);
+                    setNombreEditadoCategoriaAdmin(cat);
+                  }}
+                  className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition-all ${
+                    enEdicion
+                      ? acentoActual.bordeActivo
+                      : esOscuro
+                        ? "bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700"
+                        : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-purple-50"
+                  }`}
+                >
+                  ✎ {cat}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 
   const modalConfiguracion = panelConfigAbierto && (
     <div className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-4">
@@ -2970,6 +3420,7 @@ export default function HomePage() {
         className={`min-h-screen ${fondoApp} ${claseTamanoBase} p-4 sm:p-8 flex items-center justify-center`}
       >
         {modalConfiguracion}
+        {modalCategoriasAdmin}
 
         <div
           className={`w-full max-w-4xl rounded-3xl border shadow-sm p-5 sm:p-8 space-y-6 ${superficieCard}`}
@@ -3002,13 +3453,25 @@ export default function HomePage() {
                 <p className="text-xs opacity-70 mt-1">
                   {simboloUsuarioActual} {nombreUsuarioActual}
                   {esAdminActivo
-                    ? " · Control total para ver y eliminar todas las salas"
+                    ? " · Control total de salas y categorías"
                     : ` · Tema: ${preferenciasActivas.tema} · Color: ${acentoActual.etiqueta}`}
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
+              {esAdminActivo && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMensajeAdminCategorias("");
+                    setMostrarGestorCategoriasAdmin(true);
+                  }}
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold border border-blue-400/50 bg-blue-500/15 text-blue-300 hover:bg-blue-500/25"
+                >
+                  🏷️ Categorías ({categoriasDisponibles.length})
+                </button>
+              )}
               <button
                 type="button"
                 onClick={abrirPanelConfiguracion}
@@ -3337,9 +3800,16 @@ export default function HomePage() {
     ? construirUrlRoblox(juegoDetalleActivo.placeId)
     : "";
 
+  const categoriasSeleccionadasEditarDetalle = juegoDetalleActivo
+    ? separarCategorias(
+        generosEdicionDraft[juegoDetalleActivo.id] ?? juegoDetalleActivo.genero
+      ).filter((c) => claveCategoria(c) !== "general")
+    : [];
+
   return (
     <main className={`min-h-screen ${fondoApp} ${claseTamanoBase} pb-14`}>
       {modalConfiguracion}
+      {modalCategoriasAdmin}
 
       <div className="max-w-6xl mx-auto px-3 sm:px-8 pt-5 sm:pt-6 space-y-5">
         <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -3356,7 +3826,20 @@ export default function HomePage() {
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            {esAdminActivo && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMensajeAdminCategorias("");
+                  setMostrarGestorCategoriasAdmin(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-blue-400/50 bg-blue-500/15 text-blue-300 hover:bg-blue-500/25 px-3 py-1 text-xs font-bold transition-all"
+              >
+                <span>🏷️ Gestionar categorías</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={abrirPanelConfiguracion}
@@ -3713,76 +4196,104 @@ export default function HomePage() {
                   />
                 </div>
 
-                <div className="relative">
+                {/* Selector multi-categoría (solo categorías individuales sin barras) */}
+                <div className="relative" ref={selectorCatNuevoRef}>
                   <div className="flex items-center justify-between gap-1 mb-1">
                     <label className="block text-xs font-semibold">
                       Categoría o género
                     </label>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setMostrarDesplegableCategorias((prev) => !prev)
-                      }
-                      className="text-[11px] font-bold opacity-75 hover:opacity-100"
-                    >
-                      {mostrarDesplegableCategorias ? "Cerrar lista" : "Elegir ▼"}
-                    </button>
+                    {categoriasSeleccionadasNuevo.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setCategoriasSeleccionadasNuevo([])}
+                        className="text-[11px] font-bold opacity-70 hover:opacity-100 underline"
+                      >
+                        Limpiar
+                      </button>
+                    )}
                   </div>
 
-                  <input
-                    type="text"
-                    list="lista-categorias-roblox"
-                    value={nuevoGenero}
-                    onFocus={() => setMostrarDesplegableCategorias(true)}
-                    onChange={(e) => {
-                      setNuevoGenero(e.target.value);
-                      setMostrarDesplegableCategorias(true);
-                    }}
-                    placeholder="Elegí o escribí una categoría"
-                    className={`w-full rounded-xl px-3 py-2 border text-sm focus:outline-none ${
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMostrarDesplegableCategorias((prev) => !prev)
+                    }
+                    className={`w-full rounded-xl px-3 py-2 border text-sm text-left flex items-center justify-between gap-2 focus:outline-none ${
                       esOscuro
                         ? "bg-slate-800 border-slate-700 text-white"
                         : "bg-slate-50 border-slate-200 text-slate-800"
                     }`}
-                  />
-
-                  <datalist id="lista-categorias-roblox">
-                    {categoriasDisponibles.map((cat) => (
-                      <option key={cat} value={cat} />
-                    ))}
-                  </datalist>
+                  >
+                    <span className="truncate">
+                      {categoriasSeleccionadasNuevo.length > 0
+                        ? unirCategoriasConBarras(categoriasSeleccionadasNuevo)
+                        : "Elegí una o varias..."}
+                    </span>
+                    <span className="text-xs opacity-65 shrink-0">
+                      {mostrarDesplegableCategorias ? "▲" : "▼"}
+                    </span>
+                  </button>
 
                   {mostrarDesplegableCategorias && (
                     <div
-                      className={`absolute z-30 left-0 right-0 mt-1 max-h-48 overflow-y-auto rounded-2xl border p-1.5 shadow-xl ${
+                      className={`absolute z-30 left-0 right-0 mt-1 rounded-2xl border p-2.5 shadow-xl space-y-2 ${
                         esOscuro
                           ? "bg-slate-900 border-slate-700 text-slate-100"
                           : "bg-white border-purple-100 text-slate-800"
                       }`}
                     >
-                      {categoriasFiltradas.length === 0 ? (
-                        <p className="px-2.5 py-1.5 text-xs opacity-70">
-                          Se guardará como nueva categoría &ldquo;{nuevoGenero}&rdquo;.
-                        </p>
-                      ) : (
-                        categoriasFiltradas.map((cat) => (
-                          <button
-                            key={cat}
-                            type="button"
-                            onClick={() => {
-                              setNuevoGenero(cat);
-                              setMostrarDesplegableCategorias(false);
-                            }}
-                            className={`w-full text-left rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors ${
-                              esOscuro
-                                ? "hover:bg-slate-800"
-                                : "hover:bg-purple-50"
-                            }`}
-                          >
-                            {cat}
-                          </button>
-                        ))
-                      )}
+                      <input
+                        type="text"
+                        value={filtroCategoriasNuevo}
+                        onChange={(e) =>
+                          setFiltroCategoriasNuevo(e.target.value)
+                        }
+                        placeholder="Filtrar categoría..."
+                        className={`w-full rounded-xl px-2.5 py-1.5 border text-xs focus:outline-none ${
+                          esOscuro
+                            ? "bg-slate-800 border-slate-700 text-white"
+                            : "bg-slate-50 border-slate-200 text-slate-800"
+                        }`}
+                      />
+
+                      <div className="max-h-44 overflow-y-auto flex flex-wrap gap-1.5 pr-0.5">
+                        {categoriasFiltradasNuevo.map((cat) => {
+                          const activa = categoriasSeleccionadasNuevo.some(
+                            (c) => claveCategoria(c) === claveCategoria(cat)
+                          );
+                          return (
+                            <button
+                              key={cat}
+                              type="button"
+                              onClick={() => alternarCategoriaNuevo(cat)}
+                              className={`rounded-xl px-2.5 py-1 text-xs font-bold border transition-all ${
+                                activa
+                                  ? acentoActual.botonPrimario
+                                  : esOscuro
+                                    ? "bg-slate-800/90 border-slate-700 text-slate-200 hover:bg-slate-800"
+                                    : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-purple-50"
+                              }`}
+                            >
+                              {activa ? `✓ ${cat}` : cat}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex items-center justify-between pt-1 border-t border-slate-200/20">
+                        <span className="text-[11px] opacity-70 truncate">
+                          {categoriasSeleccionadasNuevo.length > 0
+                            ? `Vista: ${unirCategoriasConBarras(categoriasSeleccionadasNuevo)}`
+                            : "Sin seleccionar (usará General)"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setMostrarDesplegableCategorias(false)}
+                          className="text-xs font-extrabold underline shrink-0 ml-2"
+                        >
+                          Listo
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -3954,6 +4465,9 @@ export default function HomePage() {
                 const seleccionado = juegoSeleccionadoId === item.id;
                 const imagenTarjeta = normalizarUrlSegura(item.imagenUrl);
                 const urlRobloxTarjeta = construirUrlRoblox(item.placeId);
+                const etiquetaGeneroTarjeta = unirCategoriasConBarras(
+                  separarCategorias(item.genero)
+                );
 
                 return (
                   <article
@@ -3980,6 +4494,7 @@ export default function HomePage() {
                         ...prev,
                         [item.id]: item.placeId,
                       }));
+                      setMostrarDesplegableCategoriasEditar(false);
                       setJuegoSeleccionadoId(seleccionado ? null : item.id);
                     }}
                     className={`rounded-3xl border shadow-xs hover:shadow-md transition-all cursor-pointer overflow-hidden flex flex-col ${superficieCard} ${
@@ -4008,7 +4523,7 @@ export default function HomePage() {
                               #{indice + 1}
                             </span>
                           )}
-                          {item.genero && (
+                          {etiquetaGeneroTarjeta && (
                             <span
                               className={`rounded-full px-3 py-0.5 text-xs font-semibold backdrop-blur ${
                                 esOscuro
@@ -4016,7 +4531,7 @@ export default function HomePage() {
                                   : "bg-white/95 text-slate-700"
                               }`}
                             >
-                              {item.genero}
+                              {etiquetaGeneroTarjeta}
                             </span>
                           )}
                         </div>
@@ -4115,7 +4630,9 @@ export default function HomePage() {
                       <span
                         className={`inline-block mt-1 rounded-full px-3 py-0.5 text-xs font-semibold border ${superficieSub}`}
                       >
-                        {juegoDetalleActivo.genero}
+                        {unirCategoriasConBarras(
+                          separarCategorias(juegoDetalleActivo.genero)
+                        )}
                       </span>
                     )}
                   </div>
@@ -4212,29 +4729,100 @@ export default function HomePage() {
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <div>
+                    {/* Selector multi-categoría en edición de juego */}
+                    <div className="relative" ref={selectorCatEditarRef}>
                       <label className="block text-[11px] font-semibold mb-1">
                         Categoría / género
                       </label>
-                      <input
-                        type="text"
-                        list="lista-categorias-roblox"
-                        value={
-                          generosEdicionDraft[juegoDetalleActivo.id] ??
-                          juegoDetalleActivo.genero
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMostrarDesplegableCategoriasEditar((prev) => !prev)
                         }
-                        onChange={(e) =>
-                          setGenerosEdicionDraft((prev) => ({
-                            ...prev,
-                            [juegoDetalleActivo.id]: e.target.value,
-                          }))
-                        }
-                        className={`w-full rounded-xl border px-2.5 py-1.5 text-xs ${
+                        className={`w-full rounded-xl border px-2.5 py-1.5 text-xs text-left flex items-center justify-between gap-1.5 ${
                           esOscuro
                             ? "bg-slate-900 border-slate-700 text-white"
                             : "bg-white border-slate-200 text-slate-800"
                         }`}
-                      />
+                      >
+                        <span className="truncate">
+                          {categoriasSeleccionadasEditarDetalle.length > 0
+                            ? unirCategoriasConBarras(
+                                categoriasSeleccionadasEditarDetalle
+                              )
+                            : "Elegir categorías..."}
+                        </span>
+                        <span className="text-[10px] opacity-65 shrink-0">
+                          {mostrarDesplegableCategoriasEditar ? "▲" : "▼"}
+                        </span>
+                      </button>
+
+                      {mostrarDesplegableCategoriasEditar && (
+                        <div
+                          className={`absolute z-30 left-0 right-0 mt-1 rounded-2xl border p-2 shadow-xl space-y-2 ${
+                            esOscuro
+                              ? "bg-slate-900 border-slate-700 text-slate-100"
+                              : "bg-white border-purple-100 text-slate-800"
+                          }`}
+                        >
+                          <input
+                            type="text"
+                            value={filtroCategoriasEditar}
+                            onChange={(e) =>
+                              setFiltroCategoriasEditar(e.target.value)
+                            }
+                            placeholder="Filtrar..."
+                            className={`w-full rounded-lg px-2 py-1 border text-[11px] focus:outline-none ${
+                              esOscuro
+                                ? "bg-slate-800 border-slate-700 text-white"
+                                : "bg-slate-50 border-slate-200 text-slate-800"
+                            }`}
+                          />
+
+                          <div className="max-h-36 overflow-y-auto flex flex-wrap gap-1">
+                            {categoriasFiltradasEditar.map((cat) => {
+                              const activa =
+                                categoriasSeleccionadasEditarDetalle.some(
+                                  (c) =>
+                                    claveCategoria(c) === claveCategoria(cat)
+                                );
+                              return (
+                                <button
+                                  key={cat}
+                                  type="button"
+                                  onClick={() =>
+                                    alternarCategoriaEditar(
+                                      juegoDetalleActivo.id,
+                                      cat
+                                    )
+                                  }
+                                  className={`rounded-lg px-2 py-0.5 text-[11px] font-bold border transition-all ${
+                                    activa
+                                      ? acentoActual.botonPrimario
+                                      : esOscuro
+                                        ? "bg-slate-800 border-slate-700 text-slate-200"
+                                        : "bg-slate-50 border-slate-200 text-slate-700"
+                                  }`}
+                                >
+                                  {activa ? `✓ ${cat}` : cat}
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          <div className="flex justify-end pt-1 border-t border-slate-200/20">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setMostrarDesplegableCategoriasEditar(false)
+                              }
+                              className="text-[11px] font-extrabold underline"
+                            >
+                              Listo
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     <div>
