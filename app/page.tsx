@@ -4034,16 +4034,16 @@ export default function HomePage() {
   if (!salaActiva) {
     return (
       <main
-        className={`min-h-screen ${fondoApp} ${claseTamanoBase} p-4 sm:p-8 flex items-center justify-center`}
+        className={`min-h-screen ${fondoApp} ${claseTamanoBase} p-3 sm:p-8 flex items-center justify-center`}
       >
         {modalConfiguracion}
         {modalCategoriasAdmin}
 
         <div
-          className={`w-full max-w-4xl rounded-3xl border shadow-sm p-5 sm:p-8 space-y-6 ${superficieCard}`}
+          className={`w-full max-w-4xl rounded-3xl border shadow-sm p-4 sm:p-8 space-y-5 sm:space-y-6 ${superficieCard}`}
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/20 pb-5">
-            <div className="flex items-center gap-3.5">
+            <div className="flex items-start sm:items-center gap-3 sm:gap-3.5 min-w-0">
               <AvatarJugador
                 nombre={nombreUsuarioActual}
                 avatarUrl={avatarUsuarioActual}
@@ -4053,9 +4053,9 @@ export default function HomePage() {
                 oscuro={esOscuro}
                 tamano="lg"
               />
-              <div>
+              <div className="min-w-0 flex-1">
                 <p
-                  className={`text-xs font-extrabold uppercase tracking-wider ${
+                  className={`text-[11px] sm:text-xs font-extrabold uppercase tracking-wider truncate ${
                     esOscuro
                       ? acentoActual.textoAcentoOscuro
                       : acentoActual.textoAcentoClaro
@@ -4063,12 +4063,12 @@ export default function HomePage() {
                 >
                   Gaming With Our Memories · Salas Compartidas
                 </p>
-                <h1 className="text-2xl sm:text-3xl font-extrabold mt-0.5">
+                <h1 className="text-xl sm:text-3xl font-extrabold leading-tight mt-0.5">
                   {esAdminActivo
                     ? "Panel de Administración de Salas"
                     : "Creá o unite a una sala"}
                 </h1>
-                <p className="text-xs opacity-70 mt-1">
+                <p className="text-xs opacity-75 mt-1 leading-relaxed">
                   {simboloUsuarioActual} {nombreUsuarioActual}
                   {esAdminActivo
                     ? " · Control total de salas y categorías"
@@ -4077,7 +4077,7 @@ export default function HomePage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:flex-wrap w-full sm:w-auto">
               {esAdminActivo && (
                 <button
                   type="button"
@@ -4085,7 +4085,7 @@ export default function HomePage() {
                     setMensajeAdminCategorias("");
                     setMostrarGestorCategoriasAdmin(true);
                   }}
-                  className="px-3 py-1.5 rounded-xl text-xs font-bold border border-blue-400/50 bg-blue-500/15 text-blue-300 hover:bg-blue-500/25"
+                  className="col-span-2 sm:col-span-1 px-3.5 py-2 sm:py-1.5 rounded-xl text-xs font-bold border border-blue-400/50 bg-blue-500/15 text-blue-300 hover:bg-blue-500/25 transition-colors cursor-pointer text-center"
                 >
                   🏷️ Categorías ({categoriasDisponibles.length})
                 </button>
@@ -4093,7 +4093,7 @@ export default function HomePage() {
               <button
                 type="button"
                 onClick={abrirPanelConfiguracion}
-                className="px-3 py-1.5 rounded-xl text-xs font-bold border border-purple-300/40 bg-purple-500/10 hover:bg-purple-500/20"
+                className="px-3.5 py-2 sm:py-1.5 rounded-xl text-xs font-bold border border-purple-300/40 bg-purple-500/10 hover:bg-purple-500/20 transition-colors cursor-pointer text-center"
               >
                 ⚙️ Configuración
               </button>
@@ -4101,7 +4101,7 @@ export default function HomePage() {
                 <button
                   type="button"
                   onClick={() => manejarContinuarConGoogle(true)}
-                  className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-300/30 hover:bg-slate-500/10"
+                  className="px-3.5 py-2 sm:py-1.5 rounded-xl text-xs font-semibold border border-slate-300/30 hover:bg-slate-500/10 transition-colors cursor-pointer text-center"
                 >
                   Cambiar cuenta
                 </button>
@@ -4109,34 +4109,36 @@ export default function HomePage() {
               <button
                 type="button"
                 onClick={cargarSalasDisponibles}
-                className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-300/30 hover:bg-slate-500/10"
+                className="px-3.5 py-2 sm:py-1.5 rounded-xl text-xs font-semibold border border-slate-300/30 hover:bg-slate-500/10 transition-colors cursor-pointer text-center"
               >
                 Actualizar salas
               </button>
               <button
                 type="button"
                 onClick={manejarSalirAlInicio}
-                className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-300/30 opacity-75 hover:opacity-100"
+                className="px-3.5 py-2 sm:py-1.5 rounded-xl text-xs font-semibold border border-slate-300/30 opacity-80 hover:opacity-100 hover:bg-slate-500/10 transition-all cursor-pointer text-center"
               >
                 Inicio
               </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
             <form
               onSubmit={manejarCrearSala}
-              className={`rounded-2xl border p-5 space-y-4 ${superficieSub}`}
+              className={`rounded-2xl border p-4 sm:p-5 space-y-4 ${superficieSub}`}
             >
               <div>
-                <h2 className="text-lg font-bold">Crear una sala nueva</h2>
-                <p className="text-xs opacity-70 mt-0.5">
+                <h2 className="text-base sm:text-lg font-bold">
+                  Crear una sala nueva
+                </h2>
+                <p className="text-xs opacity-70 mt-0.5 leading-relaxed">
                   Armá un espacio propio y compartí el nombre y clave.
                 </p>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold mb-1">
+                <label className="block text-xs font-semibold mb-1.5">
                   Nombre de la sala
                 </label>
                 <input
@@ -4144,7 +4146,7 @@ export default function HomePage() {
                   value={nombreNuevaSala}
                   onChange={(e) => setNombreNuevaSala(e.target.value)}
                   placeholder="Ej: Nuestras tardes de Roblox"
-                  className={`w-full rounded-xl border px-3.5 py-2 text-sm focus:outline-none ${
+                  className={`w-full min-w-0 rounded-xl border px-3.5 py-2.5 sm:py-2 text-sm focus:outline-none transition-colors ${
                     esOscuro
                       ? "bg-slate-900 border-slate-700 text-white"
                       : "bg-white border-slate-200 text-slate-800"
@@ -4153,7 +4155,7 @@ export default function HomePage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold mb-1">
+                <label className="block text-xs font-semibold mb-1.5">
                   Contraseña de la sala
                 </label>
                 <div className="flex gap-2">
@@ -4162,7 +4164,7 @@ export default function HomePage() {
                     value={contrasenaNuevaSala}
                     onChange={(e) => setContrasenaNuevaSala(e.target.value)}
                     placeholder="Contraseña o Generar clave"
-                    className={`flex-1 rounded-xl border px-3.5 py-2 text-sm font-mono focus:outline-none ${
+                    className={`flex-1 min-w-0 rounded-xl border px-3.5 py-2.5 sm:py-2 text-sm font-mono focus:outline-none transition-colors ${
                       esOscuro
                         ? "bg-slate-900 border-slate-700 text-white"
                         : "bg-white border-slate-200 text-slate-800"
@@ -4173,7 +4175,7 @@ export default function HomePage() {
                     onClick={() =>
                       setContrasenaNuevaSala(generarContrasenaAleatoria())
                     }
-                    className={`px-3 py-2 rounded-xl border text-xs font-bold shrink-0 ${
+                    className={`px-3.5 py-2.5 sm:py-2 rounded-xl border text-xs font-bold shrink-0 cursor-pointer transition-all ${
                       esOscuro
                         ? COLORES_ACENTO[preferenciasActivas.colorPrincipal]
                             .pillOscuro
@@ -4195,7 +4197,7 @@ export default function HomePage() {
               <button
                 type="submit"
                 disabled={creandoSala}
-                className={`w-full rounded-xl px-4 py-2.5 text-sm font-bold shadow-xs transition-all disabled:opacity-50 ${acentoActual.botonPrimario}`}
+                className={`w-full rounded-xl px-4 py-3 sm:py-2.5 min-h-[44px] text-sm font-bold shadow-xs transition-all disabled:opacity-50 cursor-pointer ${acentoActual.botonPrimario}`}
               >
                 {creandoSala ? "Creando sala..." : "Crear y entrar a la sala"}
               </button>
