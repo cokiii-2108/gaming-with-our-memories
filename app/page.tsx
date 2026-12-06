@@ -51,135 +51,33 @@ import {
 } from "@/lib/logrosSala";
 import { calcularLogrosSala, LogroCalculado } from "@/lib/calcularLogros";
 
-type IntegranteDemo = "Usuario 1" | "Usuario 2";
-type PestanaActiva =
-  | "juegos"
-  | "ranking"
-  | "estadisticas"
-  | "logros"
-  | "pendientes"
-  | "galeria";
-type FiltroRapido = "todos" | "favoritos" | "falta_puntuar";
-type CriterioOrden =
-  | "reciente"
-  | "mayor_puntaje"
-  | "menor_puntaje"
-  | "alfabetico";
-type IconoJugadorId = "estrella" | "corazon" | "joystick" | "rayo";
-type ColorAcentoId = "azul" | "verde" | "celeste" | "violeta" | "rosa";
-type ModoTema = "oscuro" | "claro";
-type TamanoFuente = "pequena" | "normal" | "grande";
-type ModoRuleta = "pendientes" | "todos";
-
-interface PreferenciasVisuales {
-  colorPrincipal: ColorAcentoId;
-  tema: ModoTema;
-  tamanoFuente: TamanoFuente;
-}
-
-interface PerfilJugador {
-  emailKey: string;
-  apodo: string;
-  avatarUrl: string;
-  icono: IconoJugadorId;
-  colorIdentificativo: ColorAcentoId;
-  preferencias: PreferenciasVisuales;
-}
-
-interface CalificacionJugador {
-  jugador: string;
-  simbolo: string;
-  color: ColorAcentoId;
-  puntaje: number;
-  opinion: string;
-}
-
-interface EventoSala {
-  id: string;
-  actor: string;
-  simbolo: string;
-  texto: string;
-  hora: string;
-}
-
-interface SalaGaming {
-  id: string;
-  nombre: string;
-  contrasena: string;
-  creadaPor: string;
-  conectados: string[];
-  actividadReciente: EventoSala[];
-}
-
-interface JuegoRoblox {
-  id: string;
-  salaId: string;
-  titulo: string;
-  genero: string;
-  placeId: string;
-  imagenUrl: string;
-  pendiente: boolean;
-  calificaciones: Record<string, CalificacionJugador>;
-  creadoEnMs: number;
-}
-
-interface CategoriaExtraDoc {
-  id: string;
-  nombre: string;
-  reemplazaClave?: string;
-  eliminada?: boolean;
-}
-
-const CLAVE_ADMIN = "47987706.qb";
-const STORAGE_ADMIN_KEY = "gwom_admin_activo_v1";
-const STORAGE_DEMO_USER_KEY = "gwom_demo_user_v1";
-const STORAGE_SALA_ACTIVA_KEY = "gwom_sala_activa_v1";
-const STORAGE_PERFIL_EMAIL_PREFIX = "gwom_perfil_email_v2_";
-
-const PREFS_POR_DEFECTO: PreferenciasVisuales = {
-  colorPrincipal: "violeta",
-  tema: "claro",
-  tamanoFuente: "normal",
-};
-
-const ICONOS_JUGADOR: Array<{
-  id: IconoJugadorId;
-  simbolo: string;
-  etiqueta: string;
-}> = [
-  { id: "estrella", simbolo: "★", etiqueta: "Estrella" },
-  { id: "corazon", simbolo: "♥", etiqueta: "Corazón" },
-  { id: "joystick", simbolo: "🎮", etiqueta: "Joystick" },
-  { id: "rayo", simbolo: "⚡", etiqueta: "Rayo" },
-];
-
-const PALETA_RULETA_5_COLORES: Array<{
-  id: ColorAcentoId;
-  nombre: string;
-  hex: string;
-  hexOscuro: string;
-}> = [
-  { id: "violeta", nombre: "Violeta", hex: "#9333ea", hexOscuro: "#7e22ce" },
-  { id: "rosa", nombre: "Rosa", hex: "#ec4899", hexOscuro: "#db2777" },
-  { id: "azul", nombre: "Azul", hex: "#2563eb", hexOscuro: "#1d4ed8" },
-  { id: "verde", nombre: "Verde", hex: "#10b981", hexOscuro: "#059669" },
-  { id: "celeste", nombre: "Celeste", hex: "#0ea5e9", hexOscuro: "#0284c7" },
-];
-
-const PARTICULAS_CELEBRACION = [
-  { left: "6%", delay: "0s", dur: "2.4s", color: "#9333ea", forma: "●" },
-  { left: "14%", delay: "0.25s", dur: "2.7s", color: "#ec4899", forma: "✦" },
-  { left: "22%", delay: "0.1s", dur: "2.3s", color: "#2563eb", forma: "■" },
-  { left: "30%", delay: "0.4s", dur: "2.8s", color: "#10b981", forma: "★" },
-  { left: "38%", delay: "0.15s", dur: "2.5s", color: "#0ea5e9", forma: "●" },
-  { left: "46%", delay: "0.35s", dur: "2.2s", color: "#f59e0b", forma: "✦" },
-  { left: "54%", delay: "0.05s", dur: "2.6s", color: "#ec4899", forma: "■" },
-  { left: "62%", delay: "0.3s", dur: "2.4s", color: "#9333ea", forma: "★" },
-  { left: "70%", delay: "0.2s", dur: "2.7s", color: "#10b981", forma: "●" },
-  { left: "78%", delay: "0.45s", dur: "2.3s", color: "#2563eb", forma: "✦" },
-  { left: "86%", delay: "0.12s", dur: "2.5s", color: "#0ea5e9", forma: "■" },
-  { left: "93%", delay: "0.28s", dur: "2.6s", color: "#f59e0b", forma: "★" },
-];
+import {
+  type IntegranteDemo,
+  type PestanaActiva,
+  type FiltroRapido,
+  type CriterioOrden,
+  type IconoJugadorId,
+  type ColorAcentoId,
+  type ModoTema,
+  type TamanoFuente,
+  type ModoRuleta,
+  type PreferenciasVisuales,
+  type PerfilJugador,
+  type CalificacionJugador,
+  type EventoSala,
+  type SalaGaming,
+  type JuegoRoblox,
+  type CategoriaExtraDoc,
+  CLAVE_ADMIN,
+  STORAGE_ADMIN_KEY,
+  STORAGE_DEMO_USER_KEY,
+  STORAGE_SALA_ACTIVA_KEY,
+  STORAGE_PERFIL_EMAIL_PREFIX,
+  PREFS_POR_DEFECTO,
+  ICONOS_JUGADOR,
+  PALETA_RULETA_5_COLORES,
+  PARTICULAS_CELEBRACION,
+} from "@/types/gwom";
 
 const COLORES_ACENTO: Record<
   ColorAcentoId,
@@ -251,389 +149,34 @@ const COLORES_ACENTO: Record<
   },
 };
 
-function normalizarEmail(email?: string | null): string {
-  return (email ?? "").trim().toLowerCase();
-}
-
-function normalizarClaveJuego(titulo: string): string {
-  return titulo
-    .trim()
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
-
-function idSeguroDocumento(emailKey: string): string {
-  return encodeURIComponent(emailKey);
-}
-
-function normalizarColor(valor: unknown): ColorAcentoId {
-  if (
-    valor === "azul" ||
-    valor === "verde" ||
-    valor === "celeste" ||
-    valor === "violeta" ||
-    valor === "rosa"
-  ) {
-    return valor;
-  }
-  return "violeta";
-}
-
-function normalizarIcono(valor: unknown): IconoJugadorId {
-  if (
-    valor === "estrella" ||
-    valor === "corazon" ||
-    valor === "joystick" ||
-    valor === "rayo"
-  ) {
-    return valor;
-  }
-  return "estrella";
-}
-
-function normalizarTema(valor: unknown): ModoTema {
-  return valor === "oscuro" ? "oscuro" : "claro";
-}
-
-function normalizarTamanoFuente(valor: unknown): TamanoFuente {
-  if (valor === "pequena" || valor === "normal" || valor === "grande") {
-    return valor;
-  }
-  return "normal";
-}
-
-function normalizarPreferencias(raw: unknown): PreferenciasVisuales {
-  if (!raw || typeof raw !== "object") return { ...PREFS_POR_DEFECTO };
-  const obj = raw as Record<string, unknown>;
-  return {
-    colorPrincipal: normalizarColor(obj.colorPrincipal),
-    tema: normalizarTema(obj.tema),
-    tamanoFuente: normalizarTamanoFuente(obj.tamanoFuente),
-  };
-}
-
-function normalizarActividad(raw: unknown): EventoSala[] {
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .filter((ev): ev is Record<string, unknown> =>
-      Boolean(ev && typeof ev === "object"),
-    )
-    .slice(0, 12)
-    .map((ev, idx) => ({
-      id: String(ev.id ?? `ev-${idx}`),
-      actor: String(ev.actor ?? "Jugador"),
-      simbolo: String(ev.simbolo ?? "★"),
-      texto: String(ev.texto ?? ""),
-      hora: String(ev.hora ?? ""),
-    }))
-    .filter((ev) => ev.texto.length > 0);
-}
-
-function obtenerHoraActual(): string {
-  return new Date().toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function obtenerSimboloIcono(icono: IconoJugadorId): string {
-  return ICONOS_JUGADOR.find((i) => i.id === icono)?.simbolo ?? "★";
-}
-
-function obtenerIniciales(nombre: string): string {
-  const partes = nombre.trim().split(/\s+/).filter(Boolean);
-  if (partes.length === 0) return "GW";
-  if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
-  return `${partes[0][0] ?? ""}${partes[1][0] ?? ""}`.toUpperCase();
-}
-
-function normalizarUrlSegura(urlRaw: string): string {
-  const limpia = urlRaw.trim();
-  if (!limpia) return "";
-  try {
-    const parsed = new URL(limpia);
-    if (parsed.protocol === "https:") {
-      return parsed.toString();
-    }
-    return "";
-  } catch {
-    return "";
-  }
-}
-
-function normalizarPlaceId(raw: string): string {
-  const limpio = raw.trim();
-  if (/^\d+$/.test(limpio)) return limpio;
-  const matchUrl = limpio.match(/roblox\.com\/(?:[a-z]{2}\/)?games\/(\d+)/i);
-  return matchUrl ? matchUrl[1] : "";
-}
-
-function construirUrlRoblox(placeId: string): string {
-  const idValido = normalizarPlaceId(placeId);
-  return idValido ? `https://www.roblox.com/games/${idValido}` : "";
-}
-
-function formatearEtiquetaConectado(
-  perfil: Pick<
-    PerfilJugador,
-    "apodo" | "icono" | "colorIdentificativo" | "emailKey"
-  >,
-): string {
-  const simbolo = obtenerSimboloIcono(perfil.icono);
-  const apodoLimpio = perfil.apodo.trim() || "Jugador";
-  const emailTag = perfil.emailKey ? ` <${perfil.emailKey}>` : "";
-  return `${simbolo} ${apodoLimpio} [${perfil.colorIdentificativo}]${emailTag}`;
-}
-
-function parsearEtiquetaConectado(raw: string): {
-  simbolo: string;
-  apodo: string;
-  color: ColorAcentoId;
-  emailKey: string;
-} {
-  const matchEmail = raw.match(/<([^>\s]+@[^>]+)>/i);
-  const emailKey = matchEmail ? normalizarEmail(matchEmail[1]) : "";
-  const sinEmail = raw.replace(/<[^>]+>/g, "").trim();
-
-  const matchColor = sinEmail.match(
-    /\[(azul|verde|celeste|violeta|rosa)\]\s*$/i,
-  );
-  const color: ColorAcentoId = matchColor
-    ? normalizarColor(matchColor[1].toLowerCase())
-    : "violeta";
-  const sinColor = sinEmail
-    .replace(/\s*\[(azul|verde|celeste|violeta|rosa)\]\s*$/i, "")
-    .trim();
-
-  const partes = sinColor.split(" ");
-  const posibleSimbolo = partes[0] ?? "";
-  const esSimboloConocido =
-    ["★", "♥", "🎮", "⚡", "🛡️"].includes(posibleSimbolo) ||
-    posibleSimbolo.length <= 2;
-
-  if (esSimboloConocido && partes.length > 1) {
-    return {
-      simbolo: posibleSimbolo,
-      apodo: partes.slice(1).join(" ").trim() || "Jugador",
-      color,
-      emailKey,
-    };
-  }
-
-  return {
-    simbolo: "★",
-    apodo: sinColor || "Jugador",
-    color,
-    emailKey,
-  };
-}
-
-function sincronizarListaConectados(
-  conectadosActuales: string[],
-  nuevaEtiqueta: string,
-  emailKey: string,
-  apodoActual: string,
-): string[] {
-  const apodoLower = apodoActual.trim().toLowerCase();
-  const filtrados = conectadosActuales.filter((raw) => {
-    const parsed = parsearEtiquetaConectado(raw);
-    if (emailKey && parsed.emailKey) {
-      return parsed.emailKey !== emailKey;
-    }
-    return parsed.apodo.trim().toLowerCase() !== apodoLower;
-  });
-  return [...filtrados, nuevaEtiqueta];
-}
-
-function calcularPromedioGrupal(
-  calificaciones: Record<string, CalificacionJugador>,
-): number | null {
-  const puntajes = Object.values(calificaciones)
-    .map((c) => c.puntaje)
-    .filter(
-      (p): p is number => typeof p === "number" && !Number.isNaN(p) && p > 0,
-    );
-  if (puntajes.length === 0) return null;
-  const suma = puntajes.reduce((acc, n) => acc + n, 0);
-  return Number((suma / puntajes.length).toFixed(1));
-}
-
-function generarContrasenaAleatoria(longitud = 8): string {
-  const caracteres = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
-  let resultado = "";
-  for (let i = 0; i < longitud; i++) {
-    const indice = Math.floor(Math.random() * caracteres.length);
-    resultado += caracteres[indice];
-  }
-  return resultado;
-}
-
-function calcularCoordenadasSectorSVG(
-  cx: number,
-  cy: number,
-  radio: number,
-  anguloInicioDeg: number,
-  anguloFinDeg: number,
-): string {
-  const radInicio = ((anguloInicioDeg - 90) * Math.PI) / 180;
-  const radFin = ((anguloFinDeg - 90) * Math.PI) / 180;
-  const x1 = cx + radio * Math.cos(radInicio);
-  const y1 = cy + radio * Math.sin(radInicio);
-  const x2 = cx + radio * Math.cos(radFin);
-  const y2 = cy + radio * Math.sin(radFin);
-  const arcoGrande = anguloFinDeg - anguloInicioDeg > 180 ? 1 : 0;
-  return `M ${cx} ${cy} L ${x1} ${y1} A ${radio} ${radio} 0 ${arcoGrande} 1 ${x2} ${y2} Z`;
-}
-
-function AvatarJugador({
-  nombre,
-  avatarUrl,
-  simbolo,
-  color,
-  oscuro,
-  tamano = "sm",
-}: {
-  nombre: string;
-  avatarUrl?: string;
-  simbolo: string;
-  color: ColorAcentoId;
-  oscuro: boolean;
-  tamano?: "sm" | "md" | "lg";
-}) {
-  const dim =
-    tamano === "lg"
-      ? "w-14 h-14 text-base"
-      : tamano === "md"
-        ? "w-9 h-9 text-xs"
-        : "w-7 h-7 text-[11px]";
-
-  const estilosColor = COLORES_ACENTO[color];
-  const avatarSeguro = normalizarUrlSegura(avatarUrl ?? "");
-
-  if (avatarSeguro) {
-    return (
-      <img
-        src={avatarSeguro}
-        alt={nombre}
-        className={`${dim} rounded-full object-cover border-2 ${
-          oscuro ? "border-slate-700" : "border-white shadow-2xs"
-        } shrink-0`}
-      />
-    );
-  }
-
-  return (
-    <div
-      title={`${simbolo} ${nombre}`}
-      className={`${dim} rounded-full flex items-center justify-center font-extrabold border shrink-0 ${
-        oscuro ? estilosColor.pillOscuro : estilosColor.pillClaro
-      }`}
-    >
-      <span>{obtenerIniciales(nombre)}</span>
-    </div>
-  );
-}
-
-function SelectorEstrellas({
-  valor,
-  onChange,
-  deshabilitado = false,
-}: {
-  valor: number;
-  onChange: (nuevoValor: number) => void;
-  deshabilitado?: boolean;
-}) {
-  const [hoverValor, setHoverValor] = useState<number | null>(null);
-  const activoVisual = hoverValor !== null ? hoverValor : valor;
-
-  return (
-    <div className="flex items-center gap-0.5">
-      {[1, 2, 3, 4, 5].map((estrella) => {
-        const llena = estrella <= activoVisual;
-        return (
-          <button
-            key={estrella}
-            type="button"
-            disabled={deshabilitado}
-            onMouseEnter={() => !deshabilitado && setHoverValor(estrella)}
-            onMouseLeave={() => setHoverValor(null)}
-            onClick={() => onChange(estrella === valor ? 0 : estrella)}
-            title={`${estrella} ${estrella === 1 ? "estrella" : "estrellas"}`}
-            className={`text-xl leading-none transition-transform ${
-              deshabilitado
-                ? "cursor-default opacity-80"
-                : "hover:scale-110 cursor-pointer"
-            } ${llena ? "text-amber-400" : "text-slate-300"}`}
-          >
-            ★
-          </button>
-        );
-      })}
-      <span className="ml-1.5 text-xs font-semibold opacity-75">
-        {valor > 0 ? `${valor}/5` : "—"}
-      </span>
-    </div>
-  );
-}
-
-function extraerCalificacionesDesdeDoc(
-  data: Record<string, unknown>,
-): Record<string, CalificacionJugador> {
-  const resultado: Record<string, CalificacionJugador> = {};
-
-  if (data.calificaciones && typeof data.calificaciones === "object") {
-    const rawMap = data.calificaciones as Record<string, unknown>;
-    for (const [clave, val] of Object.entries(rawMap)) {
-      if (val && typeof val === "object") {
-        const obj = val as Record<string, unknown>;
-        const nombreJugador = String(obj.jugador ?? clave).trim() || "Jugador";
-        const puntajeNum =
-          typeof obj.puntaje === "number" && obj.puntaje > 0 ? obj.puntaje : 0;
-        resultado[nombreJugador] = {
-          jugador: nombreJugador,
-          simbolo: String(obj.simbolo ?? "★"),
-          color: normalizarColor(obj.color),
-          puntaje: puntajeNum,
-          opinion: String(obj.opinion ?? ""),
-        };
-      }
-    }
-  }
-
-  if (
-    typeof data.puntajeUno === "number" &&
-    data.puntajeUno > 0 &&
-    !resultado["Usuario 1"]
-  ) {
-    resultado["Usuario 1"] = {
-      jugador: "Usuario 1",
-      simbolo: "♥",
-      color: "rosa",
-      puntaje: data.puntajeUno,
-      opinion: String(data.opinionUno ?? ""),
-    };
-  }
-
-  if (
-    typeof data.puntajeDos === "number" &&
-    data.puntajeDos > 0 &&
-    !resultado["Usuario 2"]
-  ) {
-    resultado["Usuario 2"] = {
-      jugador: "Usuario 2",
-      simbolo: "★",
-      color: "azul",
-      puntaje: data.puntajeDos,
-      opinion: String(data.opinionDos ?? ""),
-    };
-  }
-
-  return resultado;
-}
-
+import {
+  normalizarEmail,
+  idSeguroDocumento,
+  normalizarColor,
+  normalizarIcono,
+  normalizarTema,
+  normalizarTamanoFuente,
+  normalizarPreferencias,
+  normalizarActividad,
+  obtenerHoraActual,
+  obtenerSimboloIcono,
+  obtenerIniciales,
+  normalizarUrlSegura,
+  formatearEtiquetaConectado,
+  parsearEtiquetaConectado,
+  sincronizarListaConectados,
+  generarContrasenaAleatoria,
+  calcularCoordenadasSectorSVG,
+} from "@/lib/gwomHelpers";
+import {
+  normalizarClaveJuego,
+  normalizarPlaceId,
+  construirUrlRoblox,
+  calcularPromedioGrupal,
+  extraerCalificacionesDesdeDoc,
+} from "@/lib/juegosSync";
+import { AvatarJugador } from "@/components/AvatarJugador";
+import { SelectorEstrellas } from "@/components/SelectorEstrellas";
 export default function HomePage() {
   const formAgregarRef = useRef<HTMLFormElement | null>(null);
   const tituloInputRef = useRef<HTMLInputElement | null>(null);
@@ -3999,6 +3542,7 @@ export default function HomePage() {
                   avatarUrl={avatarUrlDraft}
                   simbolo={obtenerSimboloIcono(iconoDraft)}
                   color={colorIdentDraft}
+                  estilosColor={COLORES_ACENTO[colorIdentDraft]}
                   oscuro={esOscuro}
                   tamano="lg"
                 />
@@ -4505,6 +4049,7 @@ export default function HomePage() {
                 avatarUrl={avatarUsuarioActual}
                 simbolo={simboloUsuarioActual}
                 color={colorIdentUsuarioActual}
+                estilosColor={COLORES_ACENTO[colorIdentUsuarioActual]}
                 oscuro={esOscuro}
                 tamano="lg"
               />
@@ -4938,6 +4483,7 @@ export default function HomePage() {
                 avatarUrl={avatarUsuarioActual}
                 simbolo={simboloUsuarioActual}
                 color={colorIdentUsuarioActual}
+                estilosColor={COLORES_ACENTO[colorIdentUsuarioActual]}
                 oscuro={esOscuro}
                 tamano="sm"
               />
