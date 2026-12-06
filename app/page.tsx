@@ -2108,7 +2108,24 @@ export default function HomePage() {
     ).catch((err) =>
       console.error("No se pudo sincronizar usuario conectado:", err),
     );
-
+    const usuarioAuth = auth.currentUser;
+    if (usuarioAuth) {
+      usuarioAuth
+        .getIdToken()
+        .then((idToken) =>
+          fetch("/api/salas/unirse", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${idToken}`,
+            },
+            body: JSON.stringify({ salaId: salaActiva.id }),
+          }),
+        )
+        .catch((err) => {
+          console.error("No se pudo sincronizar membresía de sala:", err);
+        });
+    }
     const unsubSala = onSnapshot(salaRef, (snap) => {
       if (!snap.exists()) return;
       const data = snap.data();
