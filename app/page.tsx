@@ -60,7 +60,11 @@ type PestanaActiva =
   | "pendientes"
   | "galeria";
 type FiltroRapido = "todos" | "favoritos" | "falta_puntuar";
-type CriterioOrden = "reciente" | "mayor_puntaje" | "menor_puntaje" | "alfabetico";
+type CriterioOrden =
+  | "reciente"
+  | "mayor_puntaje"
+  | "menor_puntaje"
+  | "alfabetico";
 type IconoJugadorId = "estrella" | "corazon" | "joystick" | "rayo";
 type ColorAcentoId = "azul" | "verde" | "celeste" | "violeta" | "rosa";
 type ModoTema = "oscuro" | "claro";
@@ -314,8 +318,8 @@ function normalizarPreferencias(raw: unknown): PreferenciasVisuales {
 function normalizarActividad(raw: unknown): EventoSala[] {
   if (!Array.isArray(raw)) return [];
   return raw
-    .filter(
-      (ev): ev is Record<string, unknown> => Boolean(ev && typeof ev === "object")
+    .filter((ev): ev is Record<string, unknown> =>
+      Boolean(ev && typeof ev === "object"),
     )
     .slice(0, 12)
     .map((ev, idx) => ({
@@ -376,7 +380,7 @@ function formatearEtiquetaConectado(
   perfil: Pick<
     PerfilJugador,
     "apodo" | "icono" | "colorIdentificativo" | "emailKey"
-  >
+  >,
 ): string {
   const simbolo = obtenerSimboloIcono(perfil.icono);
   const apodoLimpio = perfil.apodo.trim() || "Jugador";
@@ -395,7 +399,7 @@ function parsearEtiquetaConectado(raw: string): {
   const sinEmail = raw.replace(/<[^>]+>/g, "").trim();
 
   const matchColor = sinEmail.match(
-    /\[(azul|verde|celeste|violeta|rosa)\]\s*$/i
+    /\[(azul|verde|celeste|violeta|rosa)\]\s*$/i,
   );
   const color: ColorAcentoId = matchColor
     ? normalizarColor(matchColor[1].toLowerCase())
@@ -431,7 +435,7 @@ function sincronizarListaConectados(
   conectadosActuales: string[],
   nuevaEtiqueta: string,
   emailKey: string,
-  apodoActual: string
+  apodoActual: string,
 ): string[] {
   const apodoLower = apodoActual.trim().toLowerCase();
   const filtrados = conectadosActuales.filter((raw) => {
@@ -445,12 +449,12 @@ function sincronizarListaConectados(
 }
 
 function calcularPromedioGrupal(
-  calificaciones: Record<string, CalificacionJugador>
+  calificaciones: Record<string, CalificacionJugador>,
 ): number | null {
   const puntajes = Object.values(calificaciones)
     .map((c) => c.puntaje)
     .filter(
-      (p): p is number => typeof p === "number" && !Number.isNaN(p) && p > 0
+      (p): p is number => typeof p === "number" && !Number.isNaN(p) && p > 0,
     );
   if (puntajes.length === 0) return null;
   const suma = puntajes.reduce((acc, n) => acc + n, 0);
@@ -472,7 +476,7 @@ function calcularCoordenadasSectorSVG(
   cy: number,
   radio: number,
   anguloInicioDeg: number,
-  anguloFinDeg: number
+  anguloFinDeg: number,
 ): string {
   const radInicio = ((anguloInicioDeg - 90) * Math.PI) / 180;
   const radFin = ((anguloFinDeg - 90) * Math.PI) / 180;
@@ -576,7 +580,7 @@ function SelectorEstrellas({
 }
 
 function extraerCalificacionesDesdeDoc(
-  data: Record<string, unknown>
+  data: Record<string, unknown>,
 ): Record<string, CalificacionJugador> {
   const resultado: Record<string, CalificacionJugador> = {};
 
@@ -648,7 +652,7 @@ export default function HomePage() {
 
   // Inicio y registro con correo y contraseña
   const [modoAuthCorreo, setModoAuthCorreo] = useState<"login" | "registro">(
-    "login"
+    "login",
   );
   const [emailCorreo, setEmailCorreo] = useState<string>("");
   const [passwordCorreo, setPasswordCorreo] = useState<string>("");
@@ -663,7 +667,7 @@ export default function HomePage() {
 
   // Gestión de categorías (solo Administrador)
   const [categoriasExtra, setCategoriasExtra] = useState<CategoriaExtraDoc[]>(
-    []
+    [],
   );
   const [mostrarGestorCategoriasAdmin, setMostrarGestorCategoriasAdmin] =
     useState<boolean>(false);
@@ -679,7 +683,7 @@ export default function HomePage() {
 
   // Logros de la sala + gestión ABM (solo Administrador)
   const [logrosDefinidosSala, setLogrosDefinidosSala] = useState<LogroSala[]>(
-    []
+    [],
   );
   const [mostrarGestorLogrosAdmin, setMostrarGestorLogrosAdmin] =
     useState<boolean>(false);
@@ -731,7 +735,8 @@ export default function HomePage() {
   const [tamanoFuenteDraft, setTamanoFuenteDraft] =
     useState<TamanoFuente>("normal");
   const [errorPerfil, setErrorPerfil] = useState<string>("");
-  const [mensajeGuardadoConfig, setMensajeGuardadoConfig] = useState<string>("");
+  const [mensajeGuardadoConfig, setMensajeGuardadoConfig] =
+    useState<string>("");
   const [guardandoPerfil, setGuardandoPerfil] = useState<boolean>(false);
 
   // Estado de sala activa, salas guardadas y eliminación
@@ -761,7 +766,7 @@ export default function HomePage() {
   const [ordenActual, setOrdenActual] = useState<CriterioOrden>("reciente");
   const [mostrarFormJuego, setMostrarFormJuego] = useState<boolean>(false);
   const [juegoSeleccionadoId, setJuegoSeleccionadoId] = useState<string | null>(
-    null
+    null,
   );
 
   // Estado de Ruleta Visual (Pendientes y Todos)
@@ -805,12 +810,12 @@ export default function HomePage() {
   const [creandoJuego, setCreandoJuego] = useState(false);
 
   // Borradores grupales por juego para el usuario actual
-  const [puntajeMioDraft, setPuntajeMioDraft] = useState<Record<string, number>>(
-    {}
-  );
-  const [opinionMiaDraft, setOpinionMiaDraft] = useState<Record<string, string>>(
-    {}
-  );
+  const [puntajeMioDraft, setPuntajeMioDraft] = useState<
+    Record<string, number>
+  >({});
+  const [opinionMiaDraft, setOpinionMiaDraft] = useState<
+    Record<string, string>
+  >({});
   const [imagenesEdicionDraft, setImagenesEdicionDraft] = useState<
     Record<string, string>
   >({});
@@ -874,7 +879,7 @@ export default function HomePage() {
   const avatarUsuarioActual = esAdminActivo
     ? ""
     : perfilActual?.avatarUrl ||
-      (usuarioGoogle ? usuarioGoogle.photoURL ?? "" : "");
+      (usuarioGoogle ? (usuarioGoogle.photoURL ?? "") : "");
 
   const simboloUsuarioActual = esAdminActivo
     ? "🛡️"
@@ -981,7 +986,7 @@ export default function HomePage() {
       const claveBase = claveCategoria(base);
       if (clavesEliminadas.has(claveBase)) continue;
       const reemplazo = categoriasExtra.find(
-        (e) => !e.eliminada && e.reemplazaClave === claveBase
+        (e) => !e.eliminada && e.reemplazaClave === claveBase,
       );
       if (reemplazo) {
         agregarSiNoExiste(reemplazo.nombre, false);
@@ -1009,7 +1014,7 @@ export default function HomePage() {
     const q = claveCategoria(filtroCategoriasNuevo);
     if (!q) return categoriasDisponibles;
     return categoriasDisponibles.filter((cat) =>
-      claveCategoria(cat).includes(q)
+      claveCategoria(cat).includes(q),
     );
   }, [filtroCategoriasNuevo, categoriasDisponibles]);
 
@@ -1017,7 +1022,7 @@ export default function HomePage() {
     const q = claveCategoria(filtroCategoriasEditar);
     if (!q) return categoriasDisponibles;
     return categoriasDisponibles.filter((cat) =>
-      claveCategoria(cat).includes(q)
+      claveCategoria(cat).includes(q),
     );
   }, [filtroCategoriasEditar, categoriasDisponibles]);
 
@@ -1029,7 +1034,7 @@ export default function HomePage() {
         (j) =>
           j.titulo.toLowerCase().includes(q) ||
           j.categoria.toLowerCase().includes(q) ||
-          j.placeId.includes(q)
+          j.placeId.includes(q),
       )
       .slice(0, 8);
   }, [busquedaCatalogo, catalogoCompleto]);
@@ -1073,16 +1078,16 @@ export default function HomePage() {
             };
           })
           .filter(
-            (item) => item.nombre.length > 0 || Boolean(item.reemplazaClave)
+            (item) => item.nombre.length > 0 || Boolean(item.reemplazaClave),
           );
         setCategoriasExtra(extras);
       },
       (err) => {
         console.error("Error leyendo categorias_extra:", err);
         setMensajeAdminCategorias(
-          "Error al leer categorias_extra en Firestore. Revisá las reglas de seguridad."
+          "Error al leer categorias_extra en Firestore. Revisá las reglas de seguridad.",
         );
-      }
+      },
     );
     return () => unsubscribe();
   }, [tieneUsuarioSeleccionado]);
@@ -1096,14 +1101,14 @@ export default function HomePage() {
           const data = d.data();
           const placeId = normalizarPlaceId(String(data.placeId ?? ""));
           const imagenGuardada = normalizarUrlSegura(
-            String(data.imagenUrl ?? "")
+            String(data.imagenUrl ?? ""),
           );
           return {
             id: d.id,
             titulo: String(data.titulo ?? "").trim(),
             categoria:
               unirCategoriasConBarras(
-                separarCategorias(String(data.categoria ?? ""))
+                separarCategorias(String(data.categoria ?? "")),
               ) || "General",
             placeId,
             universeId: String(data.universeId ?? "").trim(),
@@ -1116,7 +1121,7 @@ export default function HomePage() {
       },
       (err) => {
         console.error("Error leyendo catálogo extra:", err);
-      }
+      },
     );
     return () => unsubscribe();
   }, [tieneUsuarioSeleccionado]);
@@ -1181,7 +1186,7 @@ export default function HomePage() {
     try {
       const esEdicion = Boolean(logroEditandoId);
       const logroPrevio = logrosDefinidosSala.find(
-        (l) => l.id === logroEditandoId
+        (l) => l.id === logroEditandoId,
       );
 
       await guardarLogroSala(salaActiva.id, {
@@ -1205,19 +1210,19 @@ export default function HomePage() {
         salaActiva.id,
         esEdicion
           ? `modificó el logro "${tituloLimpio}"`
-          : `creó el logro "${tituloLimpio}"`
+          : `creó el logro "${tituloLimpio}"`,
       );
 
       limpiarFormularioLogroAdmin();
       setMensajeAdminLogros(
         esEdicion
           ? `Logro "${tituloLimpio}" actualizado.`
-          : `Logro "${tituloLimpio}" agregado a la sala.`
+          : `Logro "${tituloLimpio}" agregado a la sala.`,
       );
     } catch (err) {
       console.error("Error al guardar logro en sala:", err);
       setMensajeAdminLogros(
-        "No se pudo guardar el logro. Revisá las reglas de Firestore para logros_sala."
+        "No se pudo guardar el logro. Revisá las reglas de Firestore para logros_sala.",
       );
     } finally {
       setGuardandoLogroAdmin(false);
@@ -1233,7 +1238,7 @@ export default function HomePage() {
       await refrescarLogrosDeSala(salaActiva.id);
       await registrarActividadSala(
         salaActiva.id,
-        `eliminó el logro "${logro.titulo}"`
+        `eliminó el logro "${logro.titulo}"`,
       );
       if (logroEditandoId === logro.id) {
         limpiarFormularioLogroAdmin();
@@ -1269,7 +1274,7 @@ export default function HomePage() {
     setGenerosEdicionDraft((prev) => {
       const actualStr = prev[juegoId] ?? "";
       const listaActual = separarCategorias(actualStr).filter(
-        (c) => claveCategoria(c) !== "general"
+        (c) => claveCategoria(c) !== "general",
       );
       const existe = listaActual.some((c) => claveCategoria(c) === clave);
       const siguienteLista = existe
@@ -1295,10 +1300,12 @@ export default function HomePage() {
     }
 
     const yaActiva = categoriasDisponibles.some(
-      (c) => claveCategoria(c) === clave
+      (c) => claveCategoria(c) === clave,
     );
     if (yaActiva) {
-      setMensajeAdminCategorias(`La categoría "${limpia}" ya existe en la lista.`);
+      setMensajeAdminCategorias(
+        `La categoría "${limpia}" ya existe en la lista.`,
+      );
       return;
     }
 
@@ -1307,7 +1314,7 @@ export default function HomePage() {
       const docEliminado = categoriasExtra.find(
         (c) =>
           c.eliminada &&
-          (claveCategoria(c.nombre) === clave || c.reemplazaClave === clave)
+          (claveCategoria(c.nombre) === clave || c.reemplazaClave === clave),
       );
 
       if (docEliminado) {
@@ -1331,13 +1338,13 @@ export default function HomePage() {
       if (salaActiva) {
         await registrarActividadSala(
           salaActiva.id,
-          `agregó la categoría "${limpia}"`
+          `agregó la categoría "${limpia}"`,
         );
       }
     } catch (err) {
       console.error("Error al agregar categoría como admin:", err);
       setMensajeAdminCategorias(
-        "No se pudo agregar la categoría. Revisá las reglas de Firestore para categorias_extra."
+        "No se pudo agregar la categoría. Revisá las reglas de Firestore para categorias_extra.",
       );
     } finally {
       setGuardandoCategoriaAdmin(false);
@@ -1362,7 +1369,7 @@ export default function HomePage() {
     });
     if (colisionaConOtra) {
       setMensajeAdminCategorias(
-        `Ya existe otra categoría llamada "${nuevoNombre}".`
+        `Ya existe otra categoría llamada "${nuevoNombre}".`,
       );
       return;
     }
@@ -1373,7 +1380,7 @@ export default function HomePage() {
         (c) =>
           !c.eliminada &&
           (claveCategoria(c.nombre) === categoriaAEditarClave ||
-            c.reemplazaClave === categoriaAEditarClave)
+            c.reemplazaClave === categoriaAEditarClave),
       );
 
       if (existenteExtra) {
@@ -1397,11 +1404,11 @@ export default function HomePage() {
         for (const juego of juegos) {
           const partes = separarCategorias(juego.genero);
           const tieneCategoria = partes.some(
-            (p) => claveCategoria(p) === categoriaAEditarClave
+            (p) => claveCategoria(p) === categoriaAEditarClave,
           );
           if (tieneCategoria) {
             const actualizadas = partes.map((p) =>
-              claveCategoria(p) === categoriaAEditarClave ? nuevoNombre : p
+              claveCategoria(p) === categoriaAEditarClave ? nuevoNombre : p,
             );
             await updateDoc(doc(db, "juegos_roblox", juego.id), {
               genero: unirCategoriasConBarras(actualizadas),
@@ -1410,7 +1417,7 @@ export default function HomePage() {
         }
         await registrarActividadSala(
           salaActiva.id,
-          `modificó una categoría a "${nuevoNombre}"`
+          `modificó una categoría a "${nuevoNombre}"`,
         );
       }
 
@@ -1420,7 +1427,7 @@ export default function HomePage() {
     } catch (err) {
       console.error("Error al modificar categoría como admin:", err);
       setMensajeAdminCategorias(
-        "No se pudo modificar la categoría. Revisá las reglas de Firestore para categorias_extra."
+        "No se pudo modificar la categoría. Revisá las reglas de Firestore para categorias_extra.",
       );
     } finally {
       setGuardandoCategoriaAdmin(false);
@@ -1438,11 +1445,10 @@ export default function HomePage() {
     setGuardandoCategoriaAdmin(true);
     try {
       const docsCoincidentes = categoriasExtra.filter(
-        (c) =>
-          claveCategoria(c.nombre) === clave || c.reemplazaClave === clave
+        (c) => claveCategoria(c.nombre) === clave || c.reemplazaClave === clave,
       );
       const esBase = CATEGORIAS_BASE_50.some(
-        (b) => claveCategoria(b) === clave
+        (b) => claveCategoria(b) === clave,
       );
 
       if (docsCoincidentes.length > 0) {
@@ -1470,7 +1476,7 @@ export default function HomePage() {
         for (const juego of juegos) {
           const partes = separarCategorias(juego.genero);
           const tieneCategoria = partes.some(
-            (p) => claveCategoria(p) === clave
+            (p) => claveCategoria(p) === clave,
           );
           if (tieneCategoria) {
             const restantes = partes.filter((p) => claveCategoria(p) !== clave);
@@ -1481,12 +1487,12 @@ export default function HomePage() {
         }
         await registrarActividadSala(
           salaActiva.id,
-          `eliminó la categoría "${limpia}"`
+          `eliminó la categoría "${limpia}"`,
         );
       }
 
       setCategoriasSeleccionadasNuevo((prev) =>
-        prev.filter((c) => claveCategoria(c) !== clave)
+        prev.filter((c) => claveCategoria(c) !== clave),
       );
 
       if (categoriaAEditarClave === clave) {
@@ -1497,7 +1503,7 @@ export default function HomePage() {
     } catch (err) {
       console.error("Error al eliminar categoría como admin:", err);
       setMensajeAdminCategorias(
-        "No se pudo eliminar la categoría. Revisá las reglas de Firestore para categorias_extra."
+        "No se pudo eliminar la categoría. Revisá las reglas de Firestore para categorias_extra.",
       );
     } finally {
       setGuardandoCategoriaAdmin(false);
@@ -1519,7 +1525,9 @@ export default function HomePage() {
       unirCategoriasConBarras(separarCategorias(datos.categoria)) || "General";
     const imagenLimpia = normalizarUrlSegura(datos.imagenUrl);
 
-    const snapshotExtra = await getDocs(collection(db, "catalogo_juegos_extra"));
+    const snapshotExtra = await getDocs(
+      collection(db, "catalogo_juegos_extra"),
+    );
     const coincidenciaExtra = snapshotExtra.docs.find((d) => {
       const data = d.data();
       const claveDoc = normalizarClaveJuego(String(data.titulo ?? ""));
@@ -1540,7 +1548,7 @@ export default function HomePage() {
         actualizacion.placeId = placeIdLimpio;
       } else if (normalizarPlaceId(String(dataActual.placeId ?? ""))) {
         actualizacion.placeId = normalizarPlaceId(
-          String(dataActual.placeId ?? "")
+          String(dataActual.placeId ?? ""),
         );
       }
       if (imagenLimpia) {
@@ -1550,7 +1558,7 @@ export default function HomePage() {
         actualizacion.actualizadoEn = serverTimestamp();
         await updateDoc(
           doc(db, "catalogo_juegos_extra", coincidenciaExtra.id),
-          actualizacion
+          actualizacion,
         );
       }
       return;
@@ -1561,7 +1569,9 @@ export default function HomePage() {
       const pidBase = normalizarPlaceId(base.placeId);
       return (
         claveBase === claveTitulo ||
-        (Boolean(placeIdLimpio) && Boolean(pidBase) && pidBase === placeIdLimpio)
+        (Boolean(placeIdLimpio) &&
+          Boolean(pidBase) &&
+          pidBase === placeIdLimpio)
       );
     });
 
@@ -1594,10 +1604,10 @@ export default function HomePage() {
             ...prev,
             actividadReciente: [nuevoEvento, ...prev.actividadReciente].slice(
               0,
-              12
+              12,
             ),
           }
-        : prev
+        : prev,
     );
 
     try {
@@ -1620,7 +1630,7 @@ export default function HomePage() {
     if (!limpio) return "";
     try {
       const resp = await fetch(
-        `/api/roblox-thumbnail?placeId=${encodeURIComponent(limpio)}`
+        `/api/roblox-thumbnail?placeId=${encodeURIComponent(limpio)}`,
       );
       if (!resp.ok) return "";
       const data = await resp.json();
@@ -1636,7 +1646,7 @@ export default function HomePage() {
     const pid = normalizarPlaceId(juego.placeId);
     setNuevoTitulo(juego.titulo);
     const partesCat = separarCategorias(juego.categoria).filter(
-      (c) => claveCategoria(c) !== "general"
+      (c) => claveCategoria(c) !== "general",
     );
     setCategoriasSeleccionadasNuevo(partesCat);
     setMostrarDesplegableCategorias(false);
@@ -1665,7 +1675,7 @@ export default function HomePage() {
     setEstadoPortada(
       juego.verificado
         ? "No se pudo cargar la portada ahora; podés pegar una URL con https://."
-        : "Este juego aún no tiene Place ID verificado: ingresá un Place ID o URL con https://."
+        : "Este juego aún no tiene Place ID verificado: ingresá un Place ID o URL con https://.",
     );
   }
 
@@ -1674,7 +1684,7 @@ export default function HomePage() {
     const limpio = normalizarPlaceId(placeIdConsulta);
     if (!limpio) {
       setEstadoPortada(
-        "Ingresá un ID numérico de experiencia o pegá el link del juego de Roblox."
+        "Ingresá un ID numérico de experiencia o pegá el link del juego de Roblox.",
       );
       return;
     }
@@ -1694,7 +1704,7 @@ export default function HomePage() {
     salaId: string,
     etiqueta: string,
     emailKey: string,
-    apodo: string
+    apodo: string,
   ): Promise<string[]> {
     const salaRef = doc(db, "salas_gaming", salaId);
     return await runTransaction(db, async (transaction) => {
@@ -1707,7 +1717,7 @@ export default function HomePage() {
         actuales,
         etiqueta,
         emailKey,
-        apodo
+        apodo,
       );
       transaction.update(salaRef, { conectados: actualizada });
       return actualizada;
@@ -1735,7 +1745,7 @@ export default function HomePage() {
       setApodoDraft(
         usuarioGoogle.displayName?.trim() ||
           usuarioGoogle.email?.split("@")[0]?.trim() ||
-          "Jugador"
+          "Jugador",
       );
       setAvatarUrlDraft(normalizarUrlSegura(usuarioGoogle.photoURL ?? ""));
       setIconoDraft("estrella");
@@ -1768,17 +1778,23 @@ export default function HomePage() {
 
     if (emailKey) {
       try {
-        const refPerfil = doc(db, "perfiles_gmail", idSeguroDocumento(emailKey));
+        const refPerfil = doc(
+          db,
+          "perfiles_gmail",
+          idSeguroDocumento(emailKey),
+        );
         const snap = await getDoc(refPerfil);
         if (snap.exists()) {
           const data = snap.data();
           const perfilExistente: PerfilJugador = {
             emailKey,
             apodo: String(data.apodo ?? apodoInicial).trim() || apodoInicial,
-            avatarUrl: normalizarUrlSegura(String(data.avatarUrl ?? fotoInicial)),
+            avatarUrl: normalizarUrlSegura(
+              String(data.avatarUrl ?? fotoInicial),
+            ),
             icono: normalizarIcono(data.icono),
             colorIdentificativo: normalizarColor(
-              data.colorIdentificativo ?? data.color
+              data.colorIdentificativo ?? data.color,
             ),
             preferencias: normalizarPreferencias(data.preferencias),
           };
@@ -1786,7 +1802,7 @@ export default function HomePage() {
           try {
             window.localStorage.setItem(
               `${STORAGE_PERFIL_EMAIL_PREFIX}${emailKey}`,
-              JSON.stringify(perfilExistente)
+              JSON.stringify(perfilExistente),
             );
           } catch {
             // ignorar
@@ -1799,7 +1815,7 @@ export default function HomePage() {
 
       try {
         const localRaw = window.localStorage.getItem(
-          `${STORAGE_PERFIL_EMAIL_PREFIX}${emailKey}`
+          `${STORAGE_PERFIL_EMAIL_PREFIX}${emailKey}`,
         );
         if (localRaw) {
           const parsed = JSON.parse(localRaw) as Partial<PerfilJugador> & {
@@ -1808,10 +1824,12 @@ export default function HomePage() {
           const perfilLocal: PerfilJugador = {
             emailKey,
             apodo: String(parsed.apodo ?? apodoInicial).trim() || apodoInicial,
-            avatarUrl: normalizarUrlSegura(String(parsed.avatarUrl ?? fotoInicial)),
+            avatarUrl: normalizarUrlSegura(
+              String(parsed.avatarUrl ?? fotoInicial),
+            ),
             icono: normalizarIcono(parsed.icono),
             colorIdentificativo: normalizarColor(
-              parsed.colorIdentificativo ?? parsed.color
+              parsed.colorIdentificativo ?? parsed.color,
             ),
             preferencias: normalizarPreferencias(parsed.preferencias),
           };
@@ -1838,7 +1856,7 @@ export default function HomePage() {
       try {
         window.localStorage.setItem(
           `${STORAGE_PERFIL_EMAIL_PREFIX}${emailKey}`,
-          JSON.stringify(perfilNuevo)
+          JSON.stringify(perfilNuevo),
         );
       } catch {
         // ignorar
@@ -1854,9 +1872,9 @@ export default function HomePage() {
           preferencias: perfilNuevo.preferencias,
           actualizadoEn: serverTimestamp(),
         },
-        { merge: true }
+        { merge: true },
       ).catch((err) =>
-        console.error("No se pudo guardar perfil inicial en Firestore:", err)
+        console.error("No se pudo guardar perfil inicial en Firestore:", err),
       );
     }
   }
@@ -1875,7 +1893,7 @@ export default function HomePage() {
       }
 
       const salaGuardadaRaw = window.sessionStorage.getItem(
-        STORAGE_SALA_ACTIVA_KEY
+        STORAGE_SALA_ACTIVA_KEY,
       );
       if (salaGuardadaRaw) {
         const parsed = JSON.parse(salaGuardadaRaw) as SalaGaming;
@@ -1940,7 +1958,7 @@ export default function HomePage() {
       if (salaActiva) {
         window.sessionStorage.setItem(
           STORAGE_SALA_ACTIVA_KEY,
-          JSON.stringify(salaActiva)
+          JSON.stringify(salaActiva),
         );
       } else {
         window.sessionStorage.removeItem(STORAGE_SALA_ACTIVA_KEY);
@@ -1965,7 +1983,7 @@ export default function HomePage() {
     const avatarValidado = normalizarUrlSegura(avatarCrudo);
     if (avatarCrudo && !avatarValidado) {
       setErrorPerfil(
-        "Ingresá una URL válida con https:// o dejá el campo vacío."
+        "Ingresá una URL válida con https:// o dejá el campo vacío.",
       );
       return;
     }
@@ -1996,7 +2014,7 @@ export default function HomePage() {
           try {
             window.localStorage.setItem(
               `${STORAGE_PERFIL_EMAIL_PREFIX}${emailKeyActual}`,
-              JSON.stringify(perfilEditado)
+              JSON.stringify(perfilEditado),
             );
           } catch {
             // ignorar
@@ -2013,7 +2031,7 @@ export default function HomePage() {
               preferencias: perfilEditado.preferencias,
               actualizadoEn: serverTimestamp(),
             },
-            { merge: true }
+            { merge: true },
           );
         }
 
@@ -2023,7 +2041,7 @@ export default function HomePage() {
             salaActiva.id,
             etiquetaActualizada,
             emailKeyActual,
-            perfilEditado.apodo
+            perfilEditado.apodo,
           );
         }
       } else {
@@ -2086,9 +2104,9 @@ export default function HomePage() {
       salaActiva.id,
       etiquetaConectadoActual,
       emailKeyActual,
-      nombreUsuarioActual
+      nombreUsuarioActual,
     ).catch((err) =>
-      console.error("No se pudo sincronizar usuario conectado:", err)
+      console.error("No se pudo sincronizar usuario conectado:", err),
     );
 
     const unsubSala = onSnapshot(salaRef, (snap) => {
@@ -2106,7 +2124,7 @@ export default function HomePage() {
                 : prev.conectados,
               actividadReciente: normalizarActividad(data.actividadReciente),
             }
-          : null
+          : null,
       );
     });
 
@@ -2120,7 +2138,7 @@ export default function HomePage() {
   ]);
 
   function aplicarSnapshotJuegos(
-    docs: Array<{ id: string; data: () => Record<string, unknown> }>
+    docs: Array<{ id: string; data: () => Record<string, unknown> }>,
   ) {
     const lista: JuegoRoblox[] = docs
       .map((documento) => {
@@ -2137,8 +2155,9 @@ export default function HomePage() {
           mapaPlaceIdPorTitulo.get(normalizarClaveJuego(titulo)) ||
           "";
         const generoFormateado =
-          unirCategoriasConBarras(separarCategorias(String(data.genero ?? ""))) ||
-          "General";
+          unirCategoriasConBarras(
+            separarCategorias(String(data.genero ?? "")),
+          ) || "General";
 
         return {
           id: documento.id,
@@ -2218,7 +2237,7 @@ export default function HomePage() {
     setCargandoLista(true);
     const consulta = query(
       collection(db, "juegos_roblox"),
-      where("salaId", "==", salaActiva.id)
+      where("salaId", "==", salaActiva.id),
     );
 
     const unsubscribe = onSnapshot(
@@ -2231,7 +2250,7 @@ export default function HomePage() {
         console.error("Error al escuchar juegos de la sala:", error);
         setAvisoSala("No se pudieron cargar los juegos en tiempo real.");
         setCargandoLista(false);
-      }
+      },
     );
 
     return () => unsubscribe();
@@ -2244,7 +2263,7 @@ export default function HomePage() {
     try {
       const consulta = query(
         collection(db, "juegos_roblox"),
-        where("salaId", "==", salaActiva.id)
+        where("salaId", "==", salaActiva.id),
       );
       const snapshot = await getDocs(consulta);
       aplicarSnapshotJuegos(snapshot.docs);
@@ -2273,7 +2292,7 @@ export default function HomePage() {
     } catch (error) {
       console.error("Error al iniciar sesión con Google:", error);
       setErrorAuth(
-        "No se pudo completar el inicio con Google. Podés usar correo y contraseña o la demo abajo."
+        "No se pudo completar el inicio con Google. Podés usar correo y contraseña o la demo abajo.",
       );
     } finally {
       setIniciandoGoogle(false);
@@ -2297,12 +2316,12 @@ export default function HomePage() {
           ? await createUserWithEmailAndPassword(
               auth,
               correoLimpio,
-              passwordCorreo
+              passwordCorreo,
             )
           : await signInWithEmailAndPassword(
               auth,
               correoLimpio,
-              passwordCorreo
+              passwordCorreo,
             );
 
       setEsAdminActivo(false);
@@ -2311,7 +2330,11 @@ export default function HomePage() {
       await cargarOCrearPerfilUnicoPorGmail(credencial.user);
 
       const apodoCustom = apodoRegistroCorreo.trim().slice(0, 24);
-      if (modoAuthCorreo === "registro" && apodoCustom && credencial.user.email) {
+      if (
+        modoAuthCorreo === "registro" &&
+        apodoCustom &&
+        credencial.user.email
+      ) {
         const emailKey = normalizarEmail(credencial.user.email);
         const perfilInicial: PerfilJugador = {
           emailKey,
@@ -2325,7 +2348,7 @@ export default function HomePage() {
         try {
           window.localStorage.setItem(
             `${STORAGE_PERFIL_EMAIL_PREFIX}${emailKey}`,
-            JSON.stringify(perfilInicial)
+            JSON.stringify(perfilInicial),
           );
         } catch {
           // ignorar
@@ -2341,7 +2364,7 @@ export default function HomePage() {
             preferencias: perfilInicial.preferencias,
             actualizadoEn: serverTimestamp(),
           },
-          { merge: true }
+          { merge: true },
         );
       }
 
@@ -2354,7 +2377,7 @@ export default function HomePage() {
           : "";
       if (codigo === "auth/email-already-in-use") {
         setErrorAuth(
-          "Ese correo ya está registrado. Cambiá a 'Iniciar sesión'."
+          "Ese correo ya está registrado. Cambiá a 'Iniciar sesión'.",
         );
       } else if (codigo === "auth/weak-password") {
         setErrorAuth("La contraseña debe tener al menos 6 caracteres.");
@@ -2362,7 +2385,9 @@ export default function HomePage() {
         codigo === "auth/invalid-credential" ||
         codigo === "auth/user-not-found"
       ) {
-        setErrorAuth("Correo o contraseña incorrectos, o cuenta no registrada.");
+        setErrorAuth(
+          "Correo o contraseña incorrectos, o cuenta no registrada.",
+        );
       } else {
         setErrorAuth("No se pudo autenticar con correo y contraseña.");
       }
@@ -2440,12 +2465,12 @@ export default function HomePage() {
     setEliminandoSalaId(sala.id);
     try {
       const juegosSnap = await getDocs(
-        query(collection(db, "juegos_roblox"), where("salaId", "==", sala.id))
+        query(collection(db, "juegos_roblox"), where("salaId", "==", sala.id)),
       );
       await Promise.all(
         juegosSnap.docs.map((juegoDoc) =>
-          deleteDoc(doc(db, "juegos_roblox", juegoDoc.id))
-        )
+          deleteDoc(doc(db, "juegos_roblox", juegoDoc.id)),
+        ),
       );
 
       await deleteDoc(doc(db, "salas_gaming", sala.id));
@@ -2491,12 +2516,12 @@ export default function HomePage() {
     try {
       const consultaExistente = query(
         collection(db, "salas_gaming"),
-        where("nombre", "==", nombreLimpio)
+        where("nombre", "==", nombreLimpio),
       );
       const snapshotExistente = await getDocs(consultaExistente);
       if (!snapshotExistente.empty) {
         setErrorCrearSala(
-          "Ya existe una sala con ese nombre. Elegí otro nombre o unite desde la lista."
+          "Ya existe una sala con ese nombre. Elegí otro nombre o unite desde la lista.",
         );
         return;
       }
@@ -2556,7 +2581,7 @@ export default function HomePage() {
     try {
       const consulta = query(
         collection(db, "salas_gaming"),
-        where("nombre", "==", nombreBuscado)
+        where("nombre", "==", nombreBuscado),
       );
       const snapshot = await getDocs(consulta);
 
@@ -2578,7 +2603,7 @@ export default function HomePage() {
         docSala.id,
         etiquetaConectadoActual,
         emailKeyActual,
-        nombreUsuarioActual
+        nombreUsuarioActual,
       );
 
       setAvisoSala("");
@@ -2620,7 +2645,7 @@ export default function HomePage() {
 
     if (imagenCruda && !imagenLimpia) {
       setAvisoSala(
-        "La URL de portada debe empezar con https:// o quedar vacía."
+        "La URL de portada debe empezar con https:// o quedar vacía.",
       );
       return;
     }
@@ -2636,7 +2661,7 @@ export default function HomePage() {
 
     if (yaExisteEnSala) {
       setAvisoSala(
-        `"${tituloLimpio}" ya está agregado en esta sala. No se permiten juegos duplicados.`
+        `"${tituloLimpio}" ya está agregado en esta sala. No se permiten juegos duplicados.`,
       );
       return;
     }
@@ -2666,7 +2691,7 @@ export default function HomePage() {
         salaActiva.id,
         nuevoEsPendiente
           ? `sumó "${tituloLimpio}" a pendientes y al catálogo`
-          : `agregó "${tituloLimpio}" al catálogo`
+          : `agregó "${tituloLimpio}" al catálogo`,
       );
 
       setNuevoTitulo("");
@@ -2706,7 +2731,7 @@ export default function HomePage() {
     const draftPlaceId = normalizarPlaceId(draftPlaceIdCrudo);
     if (draftPlaceIdCrudo && !draftPlaceId) {
       setAvisoSala(
-        "El Place ID debe ser numérico (o pegá el link completo del juego de Roblox)."
+        "El Place ID debe ser numérico (o pegá el link completo del juego de Roblox).",
       );
       return;
     }
@@ -2723,7 +2748,7 @@ export default function HomePage() {
         "";
       const draftGenero =
         unirCategoriasConBarras(
-          separarCategorias(generosEdicionDraft[item.id] ?? item.genero)
+          separarCategorias(generosEdicionDraft[item.id] ?? item.genero),
         ) || "General";
 
       const siguienteCalificaciones: Record<string, CalificacionJugador> = {
@@ -2749,21 +2774,35 @@ export default function HomePage() {
         calificaciones: siguienteCalificaciones,
       });
 
-      await sincronizarJuegoEnCatalogoAutomatico({
-        titulo: item.titulo,
-        categoria: draftGenero,
-        placeId: draftPlaceId,
-        imagenUrl: draftImagen,
-      });
-
       setMostrarDesplegableCategoriasEditar(false);
 
-      await registrarActividadSala(
-        salaActiva.id,
-        puntajeElegido > 0
-          ? `puntuó "${item.titulo}" con ★ ${puntajeElegido}`
-          : `actualizó "${item.titulo}"`
-      );
+      try {
+        await sincronizarJuegoEnCatalogoAutomatico({
+          titulo: item.titulo,
+          categoria: draftGenero,
+          placeId: draftPlaceId,
+          imagenUrl: draftImagen,
+        });
+      } catch (errCatalogo) {
+        console.warn(
+          "No se pudo sincronizar el juego en el catálogo global:",
+          errCatalogo,
+        );
+      }
+
+      try {
+        await registrarActividadSala(
+          salaActiva.id,
+          puntajeElegido > 0
+            ? `puntuó "${item.titulo}" con ★ ${puntajeElegido}`
+            : `actualizó "${item.titulo}"`,
+        );
+      } catch (errActividad) {
+        console.warn(
+          "No se pudo registrar la actividad de la sala:",
+          errActividad,
+        );
+      }
     } catch (error) {
       console.error("Error al guardar cambios del juego:", error);
       setAvisoSala("No se pudieron guardar los cambios del juego.");
@@ -2784,7 +2823,7 @@ export default function HomePage() {
         salaActiva.id,
         siguientePendiente
           ? `movió "${item.titulo}" a pendientes`
-          : `marcó "${item.titulo}" como jugado`
+          : `marcó "${item.titulo}" como jugado`,
       );
     } catch (error) {
       console.error("Error al cambiar estado pendiente:", error);
@@ -2804,7 +2843,7 @@ export default function HomePage() {
       if (objetivo) {
         await registrarActividadSala(
           salaActiva.id,
-          `eliminó "${objetivo.titulo}"`
+          `eliminó "${objetivo.titulo}"`,
         );
       }
     } catch (error) {
@@ -2830,7 +2869,7 @@ export default function HomePage() {
       });
       await registrarActividadSala(
         salaActiva.id,
-        `quitó a ${quitado.apodo} de la sala`
+        `quitó a ${quitado.apodo} de la sala`,
       );
     } catch (error) {
       console.error("Error al quitar jugador de la sala:", error);
@@ -2840,17 +2879,17 @@ export default function HomePage() {
 
   const juegosJugados = useMemo(
     () => juegos.filter((j) => !j.pendiente),
-    [juegos]
+    [juegos],
   );
 
   const juegosPendientes = useMemo(
     () => juegos.filter((j) => j.pendiente),
-    [juegos]
+    [juegos],
   );
 
   const juegosConImagen = useMemo(
     () => juegos.filter((j) => Boolean(normalizarUrlSegura(j.imagenUrl))),
-    [juegos]
+    [juegos],
   );
 
   const candidatosRuleta = useMemo(() => {
@@ -2900,7 +2939,7 @@ export default function HomePage() {
           salaActiva.id,
           `giró la ruleta (${
             modoRuletaActivo === "pendientes" ? "Pendientes" : "Todos"
-          }) y salió "${elegido.titulo}"`
+          }) y salió "${elegido.titulo}"`,
         );
       }
     }, 4300);
@@ -2967,7 +3006,7 @@ export default function HomePage() {
             (
               promediosValidos.reduce((acc, n) => acc + n, 0) /
               promediosValidos.length
-            ).toFixed(1)
+            ).toFixed(1),
           )
         : null;
 
@@ -3000,7 +3039,7 @@ export default function HomePage() {
         color: datos.color,
         promedio: Number((datos.suma / datos.cantidad).toFixed(1)),
         votos: datos.cantidad,
-      })
+      }),
     );
 
     return {
@@ -3066,7 +3105,7 @@ export default function HomePage() {
     const ordenada = [...base];
     if (criterioEfectivo === "alfabetico") {
       ordenada.sort((a, b) =>
-        a.titulo.localeCompare(b.titulo, "es", { sensitivity: "base" })
+        a.titulo.localeCompare(b.titulo, "es", { sensitivity: "base" }),
       );
     } else if (criterioEfectivo === "mayor_puntaje") {
       ordenada.sort((a, b) => {
@@ -3303,7 +3342,7 @@ export default function HomePage() {
                       160,
                       156,
                       inicio,
-                      fin
+                      fin,
                     );
                     const radTexto = ((medio - 90) * Math.PI) / 180;
                     const radioTexto = total > 14 ? 104 : 98;
@@ -3316,7 +3355,13 @@ export default function HomePage() {
                         ? `${juego.titulo.slice(0, maxChars - 1)}…`
                         : juego.titulo;
                     const fontSize =
-                      total <= 6 ? 12 : total <= 12 ? 10.5 : total <= 20 ? 9 : 7.5;
+                      total <= 6
+                        ? 12
+                        : total <= 12
+                          ? 10.5
+                          : total <= 20
+                            ? 9
+                            : 7.5;
 
                     return (
                       <g key={juego.id}>
@@ -3434,11 +3479,11 @@ export default function HomePage() {
               </div>
             )}
 
-            <div className={`rounded-2xl border p-3.5 space-y-2 ${superficieSub}`}>
+            <div
+              className={`rounded-2xl border p-3.5 space-y-2 ${superficieSub}`}
+            >
               <div className="flex items-center justify-between text-xs font-bold">
-                <span>
-                  Juegos en esta ruleta ({candidatosRuleta.length}):
-                </span>
+                <span>Juegos en esta ruleta ({candidatosRuleta.length}):</span>
                 <button
                   type="button"
                   disabled={girandoRuleta}
@@ -3473,336 +3518,295 @@ export default function HomePage() {
   );
 
   // Modal exclusivo de Administrador para agregar, modificar y eliminar logros de la sala
-  const modalLogrosAdmin = esAdminActivo && salaActiva && mostrarGestorLogrosAdmin && (
-    <div className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4">
-      <div
-        className={`w-full max-w-2xl rounded-3xl border shadow-2xl p-6 space-y-5 max-h-[90vh] overflow-y-auto ${
-          esOscuro
-            ? "bg-slate-900 border-slate-700 text-slate-100"
-            : "bg-white border-purple-100 text-slate-800"
-        }`}
-      >
-        <div className="flex items-start justify-between gap-3 border-b border-slate-200/20 pb-4">
-          <div>
-            <p className="text-xs font-extrabold uppercase tracking-wider text-amber-400">
-              🛡️ Exclusivo Administrador · {salaActiva.nombre}
-            </p>
-            <h2 className="text-xl font-extrabold mt-0.5">
-              Gestionar Logros ({logrosDefinidosSala.length})
-            </h2>
-            <p className="text-xs opacity-70 mt-0.5">
-              Agregá logros nuevos, editá los existentes o quitá logros solo en
-              esta sala.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setMostrarGestorLogrosAdmin(false);
-              limpiarFormularioLogroAdmin();
-              setMensajeAdminLogros("");
-            }}
-            className="rounded-xl px-2.5 py-1.5 text-xs font-bold opacity-70 hover:opacity-100 border border-slate-300/30"
-          >
-            ✕
-          </button>
-        </div>
-
-        <form
-          onSubmit={manejarGuardarLogroAdmin}
-          className={`rounded-2xl border p-4 space-y-3 ${superficieSub}`}
+  const modalLogrosAdmin = esAdminActivo &&
+    salaActiva &&
+    mostrarGestorLogrosAdmin && (
+      <div className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4">
+        <div
+          className={`w-full max-w-2xl rounded-3xl border shadow-2xl p-6 space-y-5 max-h-[90vh] overflow-y-auto ${
+            esOscuro
+              ? "bg-slate-900 border-slate-700 text-slate-100"
+              : "bg-white border-purple-100 text-slate-800"
+          }`}
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-extrabold uppercase tracking-wider opacity-85">
-              {logroEditandoId ? "Modificar logro" : "Crear nuevo logro"}
-            </span>
-            {logroEditandoId && (
-              <button
-                type="button"
-                onClick={limpiarFormularioLogroAdmin}
-                className="text-xs underline opacity-75 hover:opacity-100"
-              >
-                Cancelar edición
-              </button>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+          <div className="flex items-start justify-between gap-3 border-b border-slate-200/20 pb-4">
             <div>
-              <label className="block text-[11px] font-semibold mb-1">
-                Ícono
-              </label>
-              <input
-                type="text"
-                value={iconoLogroDraft}
-                onChange={(e) => setIconoLogroDraft(e.target.value)}
-                maxLength={6}
-                className={`w-full rounded-xl border px-3 py-2 text-sm text-center ${
-                  esOscuro
-                    ? "bg-slate-900 border-slate-700 text-white"
-                    : "bg-white border-slate-200 text-slate-800"
-                }`}
-              />
+              <p className="text-xs font-extrabold uppercase tracking-wider text-amber-400">
+                🛡️ Exclusivo Administrador · {salaActiva.nombre}
+              </p>
+              <h2 className="text-xl font-extrabold mt-0.5">
+                Gestionar Logros ({logrosDefinidosSala.length})
+              </h2>
+              <p className="text-xs opacity-70 mt-0.5">
+                Agregá logros nuevos, editá los existentes o quitá logros solo
+                en esta sala.
+              </p>
             </div>
-
-            <div className="sm:col-span-3">
-              <label className="block text-[11px] font-semibold mb-1">
-                Título del logro
-              </label>
-              <input
-                type="text"
-                value={tituloLogroDraft}
-                onChange={(e) => setTituloLogroDraft(e.target.value)}
-                placeholder="Ej: Maestros de la Ruleta"
-                className={`w-full rounded-xl border px-3 py-2 text-sm ${
-                  esOscuro
-                    ? "bg-slate-900 border-slate-700 text-white"
-                    : "bg-white border-slate-200 text-slate-800"
-                }`}
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-semibold mb-1">
-              Descripción
-            </label>
-            <input
-              type="text"
-              value={descripcionLogroDraft}
-              onChange={(e) => setDescripcionLogroDraft(e.target.value)}
-              placeholder="Ej: Completar 15 juegos jugados en la sala."
-              className={`w-full rounded-xl border px-3 py-2 text-sm ${
-                esOscuro
-                  ? "bg-slate-900 border-slate-700 text-white"
-                  : "bg-white border-slate-200 text-slate-800"
-              }`}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <div>
-              <label className="block text-[11px] font-semibold mb-1">
-                Categoría
-              </label>
-              <select
-                value={categoriaLogroDraft}
-                onChange={(e) =>
-                  setCategoriaLogroDraft(e.target.value as CategoriaLogro)
-                }
-                className={`w-full rounded-xl border px-2.5 py-2 text-xs font-bold ${
-                  esOscuro
-                    ? "bg-slate-900 border-slate-700 text-white"
-                    : "bg-white border-slate-200 text-slate-800"
-                }`}
-              >
-                {CATEGORIAS_LOGRO.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-semibold mb-1">
-                Métrica
-              </label>
-              <select
-                value={metricaLogroDraft}
-                onChange={(e) =>
-                  setMetricaLogroDraft(e.target.value as MetricaLogro)
-                }
-                className={`w-full rounded-xl border px-2.5 py-2 text-xs font-bold ${
-                  esOscuro
-                    ? "bg-slate-900 border-slate-700 text-white"
-                    : "bg-white border-slate-200 text-slate-800"
-                }`}
-              >
-                {METRICAS_LOGRO.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.etiqueta}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-semibold mb-1">
-                Meta
-              </label>
-              <input
-                type="number"
-                min={1}
-                value={metaLogroDraft}
-                onChange={(e) =>
-                  setMetaLogroDraft(Math.max(1, Number(e.target.value) || 1))
-                }
-                className={`w-full rounded-xl border px-3 py-2 text-sm ${
-                  esOscuro
-                    ? "bg-slate-900 border-slate-700 text-white"
-                    : "bg-white border-slate-200 text-slate-800"
-                }`}
-              />
-            </div>
-          </div>
-
-          <div className="flex justify-end pt-1">
             <button
-              type="submit"
-              disabled={guardandoLogroAdmin || !tituloLogroDraft.trim()}
-              className={`rounded-xl px-4 py-2 text-xs font-bold shadow-xs disabled:opacity-50 ${acentoActual.botonPrimario}`}
+              type="button"
+              onClick={() => {
+                setMostrarGestorLogrosAdmin(false);
+                limpiarFormularioLogroAdmin();
+                setMensajeAdminLogros("");
+              }}
+              className="rounded-xl px-2.5 py-1.5 text-xs font-bold opacity-70 hover:opacity-100 border border-slate-300/30"
             >
-              {guardandoLogroAdmin
-                ? "Guardando..."
-                : logroEditandoId
-                  ? "Guardar cambios"
-                  : "+ Agregar logro"}
+              ✕
             </button>
           </div>
-        </form>
 
-        {mensajeAdminLogros && (
-          <p className="text-xs font-bold rounded-xl border px-3 py-2 bg-amber-500/10 border-amber-500/30 text-amber-300">
-            {mensajeAdminLogros}
-          </p>
-        )}
-
-        <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-          {logrosDefinidosSala.map((logro) => (
-            <div
-              key={logro.id}
-              className={`rounded-2xl border px-3.5 py-2.5 flex items-center justify-between gap-3 ${superficieSub}`}
-            >
-              <div className="min-w-0">
-                <p className="text-xs font-extrabold truncate">
-                  {logro.icono} {logro.titulo}{" "}
-                  <span className="opacity-65 font-semibold">
-                    (Meta: {logro.meta} · {logro.metrica})
-                  </span>
-                </p>
-                <p className="text-[11px] opacity-75 truncate">
-                  {logro.descripcion}
-                </p>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => prepararEdicionLogroAdmin(logro)}
-                  className="px-2.5 py-1 rounded-lg border border-slate-400/30 text-xs font-bold hover:bg-purple-500/15"
-                >
-                  ✎
-                </button>
-                <button
-                  type="button"
-                  disabled={guardandoLogroAdmin}
-                  onClick={() => manejarEliminarLogroAdmin(logro)}
-                  className="px-2.5 py-1 rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-400 text-xs font-bold hover:bg-rose-500/20 disabled:opacity-40"
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-
-  // Modal exclusivo de Administrador para agregar, modificar y eliminar categorías
-  const modalCategoriasAdmin = esAdminActivo && mostrarGestorCategoriasAdmin && (
-    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div
-        className={`w-full max-w-xl rounded-3xl border shadow-2xl p-6 space-y-5 max-h-[90vh] overflow-y-auto ${
-          esOscuro
-            ? "bg-slate-900 border-slate-700 text-slate-100"
-            : "bg-white border-purple-100 text-slate-800"
-        }`}
-      >
-        <div className="flex items-start justify-between gap-3 border-b border-slate-200/20 pb-4">
-          <div>
-            <p className="text-xs font-extrabold uppercase tracking-wider text-blue-400">
-              🛡️ Exclusivo Administrador
-            </p>
-            <h2 className="text-xl font-extrabold mt-0.5">
-              Gestionar Categorías ({categoriasDisponibles.length})
-            </h2>
-            <p className="text-xs opacity-70 mt-0.5">
-              Agregá nuevas categorías, modificá nombres existentes o eliminá
-              las que no quieras usar.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setMostrarGestorCategoriasAdmin(false);
-              setCategoriaAEditarClave("");
-              setNombreEditadoCategoriaAdmin("");
-              setMensajeAdminCategorias("");
-            }}
-            className="rounded-xl px-2.5 py-1.5 text-xs font-bold opacity-70 hover:opacity-100 border border-slate-300/30"
-          >
-            ✕
-          </button>
-        </div>
-
-        <form
-          onSubmit={manejarAgregarCategoriaAdmin}
-          className={`rounded-2xl border p-4 space-y-2.5 ${superficieSub}`}
-        >
-          <label className="block text-xs font-extrabold uppercase tracking-wider opacity-80">
-            Agregar nueva categoría
-          </label>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={nuevaCategoriaAdmin}
-              onChange={(e) => setNuevaCategoriaAdmin(e.target.value)}
-              placeholder="Ej: Cooperativo, Battle Royale, Ritmo..."
-              className={`flex-1 rounded-xl border px-3.5 py-2 text-sm focus:outline-none ${
-                esOscuro
-                  ? "bg-slate-900 border-slate-700 text-white"
-                  : "bg-white border-slate-200 text-slate-800"
-              }`}
-            />
-            <button
-              type="submit"
-              disabled={guardandoCategoriaAdmin || !nuevaCategoriaAdmin.trim()}
-              className={`rounded-xl px-4 py-2 text-xs font-bold shadow-xs disabled:opacity-50 ${acentoActual.botonPrimario}`}
-            >
-              + Agregar
-            </button>
-          </div>
-        </form>
-
-        {categoriaAEditarClave && (
           <form
-            onSubmit={manejarModificarCategoriaAdmin}
-            className={`rounded-2xl border p-4 space-y-2.5 ${superficieSub}`}
+            onSubmit={manejarGuardarLogroAdmin}
+            className={`rounded-2xl border p-4 space-y-3 ${superficieSub}`}
           >
             <div className="flex items-center justify-between">
-              <label className="text-xs font-extrabold uppercase tracking-wider opacity-80">
-                Modificar categoría seleccionada
+              <span className="text-xs font-extrabold uppercase tracking-wider opacity-85">
+                {logroEditandoId ? "Modificar logro" : "Crear nuevo logro"}
+              </span>
+              {logroEditandoId && (
+                <button
+                  type="button"
+                  onClick={limpiarFormularioLogroAdmin}
+                  className="text-xs underline opacity-75 hover:opacity-100"
+                >
+                  Cancelar edición
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+              <div>
+                <label className="block text-[11px] font-semibold mb-1">
+                  Ícono
+                </label>
+                <input
+                  type="text"
+                  value={iconoLogroDraft}
+                  onChange={(e) => setIconoLogroDraft(e.target.value)}
+                  maxLength={6}
+                  className={`w-full rounded-xl border px-3 py-2 text-sm text-center ${
+                    esOscuro
+                      ? "bg-slate-900 border-slate-700 text-white"
+                      : "bg-white border-slate-200 text-slate-800"
+                  }`}
+                />
+              </div>
+
+              <div className="sm:col-span-3">
+                <label className="block text-[11px] font-semibold mb-1">
+                  Título del logro
+                </label>
+                <input
+                  type="text"
+                  value={tituloLogroDraft}
+                  onChange={(e) => setTituloLogroDraft(e.target.value)}
+                  placeholder="Ej: Maestros de la Ruleta"
+                  className={`w-full rounded-xl border px-3 py-2 text-sm ${
+                    esOscuro
+                      ? "bg-slate-900 border-slate-700 text-white"
+                      : "bg-white border-slate-200 text-slate-800"
+                  }`}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold mb-1">
+                Descripción
               </label>
+              <input
+                type="text"
+                value={descripcionLogroDraft}
+                onChange={(e) => setDescripcionLogroDraft(e.target.value)}
+                placeholder="Ej: Completar 15 juegos jugados en la sala."
+                className={`w-full rounded-xl border px-3 py-2 text-sm ${
+                  esOscuro
+                    ? "bg-slate-900 border-slate-700 text-white"
+                    : "bg-white border-slate-200 text-slate-800"
+                }`}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label className="block text-[11px] font-semibold mb-1">
+                  Categoría
+                </label>
+                <select
+                  value={categoriaLogroDraft}
+                  onChange={(e) =>
+                    setCategoriaLogroDraft(e.target.value as CategoriaLogro)
+                  }
+                  className={`w-full rounded-xl border px-2.5 py-2 text-xs font-bold ${
+                    esOscuro
+                      ? "bg-slate-900 border-slate-700 text-white"
+                      : "bg-white border-slate-200 text-slate-800"
+                  }`}
+                >
+                  {CATEGORIAS_LOGRO.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold mb-1">
+                  Métrica
+                </label>
+                <select
+                  value={metricaLogroDraft}
+                  onChange={(e) =>
+                    setMetricaLogroDraft(e.target.value as MetricaLogro)
+                  }
+                  className={`w-full rounded-xl border px-2.5 py-2 text-xs font-bold ${
+                    esOscuro
+                      ? "bg-slate-900 border-slate-700 text-white"
+                      : "bg-white border-slate-200 text-slate-800"
+                  }`}
+                >
+                  {METRICAS_LOGRO.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.etiqueta}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold mb-1">
+                  Meta
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  value={metaLogroDraft}
+                  onChange={(e) =>
+                    setMetaLogroDraft(Math.max(1, Number(e.target.value) || 1))
+                  }
+                  className={`w-full rounded-xl border px-3 py-2 text-sm ${
+                    esOscuro
+                      ? "bg-slate-900 border-slate-700 text-white"
+                      : "bg-white border-slate-200 text-slate-800"
+                  }`}
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-1">
               <button
-                type="button"
-                onClick={() => {
-                  setCategoriaAEditarClave("");
-                  setNombreEditadoCategoriaAdmin("");
-                }}
-                className="text-xs underline opacity-75 hover:opacity-100"
+                type="submit"
+                disabled={guardandoLogroAdmin || !tituloLogroDraft.trim()}
+                className={`rounded-xl px-4 py-2 text-xs font-bold shadow-xs disabled:opacity-50 ${acentoActual.botonPrimario}`}
               >
-                Cancelar edición
+                {guardandoLogroAdmin
+                  ? "Guardando..."
+                  : logroEditandoId
+                    ? "Guardar cambios"
+                    : "+ Agregar logro"}
               </button>
             </div>
+          </form>
+
+          {mensajeAdminLogros && (
+            <p className="text-xs font-bold rounded-xl border px-3 py-2 bg-amber-500/10 border-amber-500/30 text-amber-300">
+              {mensajeAdminLogros}
+            </p>
+          )}
+
+          <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+            {logrosDefinidosSala.map((logro) => (
+              <div
+                key={logro.id}
+                className={`rounded-2xl border px-3.5 py-2.5 flex items-center justify-between gap-3 ${superficieSub}`}
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold truncate">
+                    {logro.icono} {logro.titulo}{" "}
+                    <span className="opacity-65 font-semibold">
+                      (Meta: {logro.meta} · {logro.metrica})
+                    </span>
+                  </p>
+                  <p className="text-[11px] opacity-75 truncate">
+                    {logro.descripcion}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => prepararEdicionLogroAdmin(logro)}
+                    className="px-2.5 py-1 rounded-lg border border-slate-400/30 text-xs font-bold hover:bg-purple-500/15"
+                  >
+                    ✎
+                  </button>
+                  <button
+                    type="button"
+                    disabled={guardandoLogroAdmin}
+                    onClick={() => manejarEliminarLogroAdmin(logro)}
+                    className="px-2.5 py-1 rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-400 text-xs font-bold hover:bg-rose-500/20 disabled:opacity-40"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+
+  // Modal exclusivo de Administrador para agregar, modificar y eliminar categorías
+  const modalCategoriasAdmin = esAdminActivo &&
+    mostrarGestorCategoriasAdmin && (
+      <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div
+          className={`w-full max-w-xl rounded-3xl border shadow-2xl p-6 space-y-5 max-h-[90vh] overflow-y-auto ${
+            esOscuro
+              ? "bg-slate-900 border-slate-700 text-slate-100"
+              : "bg-white border-purple-100 text-slate-800"
+          }`}
+        >
+          <div className="flex items-start justify-between gap-3 border-b border-slate-200/20 pb-4">
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-wider text-blue-400">
+                🛡️ Exclusivo Administrador
+              </p>
+              <h2 className="text-xl font-extrabold mt-0.5">
+                Gestionar Categorías ({categoriasDisponibles.length})
+              </h2>
+              <p className="text-xs opacity-70 mt-0.5">
+                Agregá nuevas categorías, modificá nombres existentes o eliminá
+                las que no quieras usar.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setMostrarGestorCategoriasAdmin(false);
+                setCategoriaAEditarClave("");
+                setNombreEditadoCategoriaAdmin("");
+                setMensajeAdminCategorias("");
+              }}
+              className="rounded-xl px-2.5 py-1.5 text-xs font-bold opacity-70 hover:opacity-100 border border-slate-300/30"
+            >
+              ✕
+            </button>
+          </div>
+
+          <form
+            onSubmit={manejarAgregarCategoriaAdmin}
+            className={`rounded-2xl border p-4 space-y-2.5 ${superficieSub}`}
+          >
+            <label className="block text-xs font-extrabold uppercase tracking-wider opacity-80">
+              Agregar nueva categoría
+            </label>
             <div className="flex gap-2">
               <input
                 type="text"
-                value={nombreEditadoCategoriaAdmin}
-                onChange={(e) =>
-                  setNombreEditadoCategoriaAdmin(e.target.value)
-                }
-                placeholder="Nuevo nombre de la categoría"
+                value={nuevaCategoriaAdmin}
+                onChange={(e) => setNuevaCategoriaAdmin(e.target.value)}
+                placeholder="Ej: Cooperativo, Battle Royale, Ritmo..."
                 className={`flex-1 rounded-xl border px-3.5 py-2 text-sm focus:outline-none ${
                   esOscuro
                     ? "bg-slate-900 border-slate-700 text-white"
@@ -3812,70 +3816,117 @@ export default function HomePage() {
               <button
                 type="submit"
                 disabled={
-                  guardandoCategoriaAdmin || !nombreEditadoCategoriaAdmin.trim()
+                  guardandoCategoriaAdmin || !nuevaCategoriaAdmin.trim()
                 }
-                className="rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 text-xs font-bold shadow-xs disabled:opacity-50"
+                className={`rounded-xl px-4 py-2 text-xs font-bold shadow-xs disabled:opacity-50 ${acentoActual.botonPrimario}`}
               >
-                Guardar cambio
+                + Agregar
               </button>
             </div>
           </form>
-        )}
 
-        {mensajeAdminCategorias && (
-          <p className="text-xs font-bold rounded-xl border px-3 py-2 bg-blue-500/10 border-blue-500/30 text-blue-400">
-            {mensajeAdminCategorias}
-          </p>
-        )}
-
-        <div className="space-y-2">
-          <p className="text-xs font-bold opacity-75">
-            Tocá ✎ para modificar o ✕ para eliminar una categoría:
-          </p>
-          <div className="flex flex-wrap gap-1.5 max-h-64 overflow-y-auto p-1">
-            {categoriasDisponibles.map((cat) => {
-              const clave = claveCategoria(cat);
-              const enEdicion = categoriaAEditarClave === clave;
-              return (
-                <div
-                  key={cat}
-                  className={`inline-flex items-center rounded-xl border text-xs font-bold overflow-hidden ${
-                    enEdicion
-                      ? acentoActual.bordeActivo
-                      : esOscuro
-                        ? "bg-slate-800 border-slate-700 text-slate-200"
-                        : "bg-slate-50 border-slate-200 text-slate-700"
-                  }`}
+          {categoriaAEditarClave && (
+            <form
+              onSubmit={manejarModificarCategoriaAdmin}
+              className={`rounded-2xl border p-4 space-y-2.5 ${superficieSub}`}
+            >
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-extrabold uppercase tracking-wider opacity-80">
+                  Modificar categoría seleccionada
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCategoriaAEditarClave("");
+                    setNombreEditadoCategoriaAdmin("");
+                  }}
+                  className="text-xs underline opacity-75 hover:opacity-100"
                 >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMensajeAdminCategorias("");
-                      setCategoriaAEditarClave(clave);
-                      setNombreEditadoCategoriaAdmin(cat);
-                    }}
-                    className="px-2.5 py-1.5 hover:bg-purple-500/15 transition-colors"
-                    title={`Modificar "${cat}"`}
+                  Cancelar edición
+                </button>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={nombreEditadoCategoriaAdmin}
+                  onChange={(e) =>
+                    setNombreEditadoCategoriaAdmin(e.target.value)
+                  }
+                  placeholder="Nuevo nombre de la categoría"
+                  className={`flex-1 rounded-xl border px-3.5 py-2 text-sm focus:outline-none ${
+                    esOscuro
+                      ? "bg-slate-900 border-slate-700 text-white"
+                      : "bg-white border-slate-200 text-slate-800"
+                  }`}
+                />
+                <button
+                  type="submit"
+                  disabled={
+                    guardandoCategoriaAdmin ||
+                    !nombreEditadoCategoriaAdmin.trim()
+                  }
+                  className="rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 text-xs font-bold shadow-xs disabled:opacity-50"
+                >
+                  Guardar cambio
+                </button>
+              </div>
+            </form>
+          )}
+
+          {mensajeAdminCategorias && (
+            <p className="text-xs font-bold rounded-xl border px-3 py-2 bg-blue-500/10 border-blue-500/30 text-blue-400">
+              {mensajeAdminCategorias}
+            </p>
+          )}
+
+          <div className="space-y-2">
+            <p className="text-xs font-bold opacity-75">
+              Tocá ✎ para modificar o ✕ para eliminar una categoría:
+            </p>
+            <div className="flex flex-wrap gap-1.5 max-h-64 overflow-y-auto p-1">
+              {categoriasDisponibles.map((cat) => {
+                const clave = claveCategoria(cat);
+                const enEdicion = categoriaAEditarClave === clave;
+                return (
+                  <div
+                    key={cat}
+                    className={`inline-flex items-center rounded-xl border text-xs font-bold overflow-hidden ${
+                      enEdicion
+                        ? acentoActual.bordeActivo
+                        : esOscuro
+                          ? "bg-slate-800 border-slate-700 text-slate-200"
+                          : "bg-slate-50 border-slate-200 text-slate-700"
+                    }`}
                   >
-                    ✎ {cat}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={guardandoCategoriaAdmin}
-                    onClick={() => manejarEliminarCategoriaAdmin(cat)}
-                    className="px-2.5 py-1.5 border-l border-slate-400/20 text-rose-400 hover:bg-rose-500/20 disabled:opacity-40 transition-colors"
-                    title={`Eliminar "${cat}"`}
-                  >
-                    ✕
-                  </button>
-                </div>
-              );
-            })}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMensajeAdminCategorias("");
+                        setCategoriaAEditarClave(clave);
+                        setNombreEditadoCategoriaAdmin(cat);
+                      }}
+                      className="px-2.5 py-1.5 hover:bg-purple-500/15 transition-colors"
+                      title={`Modificar "${cat}"`}
+                    >
+                      ✎ {cat}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={guardandoCategoriaAdmin}
+                      onClick={() => manejarEliminarCategoriaAdmin(cat)}
+                      className="px-2.5 py-1.5 border-l border-slate-400/20 text-rose-400 hover:bg-rose-500/20 disabled:opacity-40 transition-colors"
+                      title={`Eliminar "${cat}"`}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>
-    </div>
-  );
+    );
 
   const modalConfiguracion = panelConfigAbierto && (
     <div className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-4">
@@ -3905,8 +3956,8 @@ export default function HomePage() {
               Configuración y Personalización
             </h2>
             <p className="text-xs opacity-70 mt-0.5">
-              Estos ajustes son propios de tu cuenta y no cambian la pantalla
-              de la otra persona.
+              Estos ajustes son propios de tu cuenta y no cambian la pantalla de
+              la otra persona.
             </p>
           </div>
           <button
@@ -4237,7 +4288,7 @@ export default function HomePage() {
                   onClick={() => {
                     setErrorAuth("");
                     setModoAuthCorreo((prev) =>
-                      prev === "login" ? "registro" : "login"
+                      prev === "login" ? "registro" : "login",
                     );
                   }}
                   className={`text-xs font-bold underline ${
@@ -4677,7 +4728,7 @@ export default function HomePage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {salasGuardadas.map((sala) => {
                   const creadorParsed = parsearEtiquetaConectado(
-                    sala.creadaPor || "Usuario"
+                    sala.creadaPor || "Usuario",
                   );
                   const esMiSala = emailKeyActual
                     ? Boolean(creadorParsed.emailKey) &&
@@ -4784,7 +4835,7 @@ export default function HomePage() {
     salaActiva.conectados,
     etiquetaConectadoActual,
     emailKeyActual,
-    nombreUsuarioActual
+    nombreUsuarioActual,
   ).map((raw) => {
     const parsed = parsearEtiquetaConectado(raw);
     const esYo = emailKeyActual
@@ -4806,7 +4857,7 @@ export default function HomePage() {
 
   const categoriasSeleccionadasEditarDetalle = juegoDetalleActivo
     ? separarCategorias(
-        generosEdicionDraft[juegoDetalleActivo.id] ?? juegoDetalleActivo.genero
+        generosEdicionDraft[juegoDetalleActivo.id] ?? juegoDetalleActivo.genero,
       ).filter((c) => claveCategoria(c) !== "general")
     : [];
 
@@ -5115,7 +5166,9 @@ export default function HomePage() {
 
               <select
                 value={ordenActual}
-                onChange={(e) => setOrdenActual(e.target.value as CriterioOrden)}
+                onChange={(e) =>
+                  setOrdenActual(e.target.value as CriterioOrden)
+                }
                 aria-label="Ordenar juegos"
                 className={`rounded-xl border px-3 py-1.5 text-xs font-bold focus:outline-none ${
                   esOscuro
@@ -5259,7 +5312,7 @@ export default function HomePage() {
                       <span className="truncate">
                         {categoriasSeleccionadasNuevo.length > 0
                           ? unirCategoriasConBarras(
-                              categoriasSeleccionadasNuevo
+                              categoriasSeleccionadasNuevo,
                             )
                           : "Elegí una o varias..."}
                       </span>
@@ -5293,7 +5346,7 @@ export default function HomePage() {
                         <div className="max-h-44 overflow-y-auto flex flex-wrap gap-1.5 pr-0.5">
                           {categoriasFiltradasNuevo.map((cat) => {
                             const activa = categoriasSeleccionadasNuevo.some(
-                              (c) => claveCategoria(c) === claveCategoria(cat)
+                              (c) => claveCategoria(c) === claveCategoria(cat),
                             );
                             return (
                               <button
@@ -5516,7 +5569,9 @@ export default function HomePage() {
           </section>
         ) : pestana === "estadisticas" ? (
           <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className={`rounded-3xl border shadow-xs p-5 ${superficieCard}`}>
+            <div
+              className={`rounded-3xl border shadow-xs p-5 ${superficieCard}`}
+            >
               <p className="text-xs font-bold opacity-60 uppercase">
                 Juegos jugados
               </p>
@@ -5529,7 +5584,9 @@ export default function HomePage() {
               </p>
             </div>
 
-            <div className={`rounded-3xl border shadow-xs p-5 ${superficieCard}`}>
+            <div
+              className={`rounded-3xl border shadow-xs p-5 ${superficieCard}`}
+            >
               <p className="text-xs font-bold opacity-60 uppercase">
                 Promedio grupal
               </p>
@@ -5540,7 +5597,9 @@ export default function HomePage() {
               </p>
             </div>
 
-            <div className={`rounded-3xl border shadow-xs p-5 ${superficieCard}`}>
+            <div
+              className={`rounded-3xl border shadow-xs p-5 ${superficieCard}`}
+            >
               <p className="text-xs font-bold opacity-60 uppercase">
                 Promedio por jugador
               </p>
@@ -5594,13 +5653,13 @@ export default function HomePage() {
               {listaParaMostrar.map((item, indice) => {
                 const promedio = calcularPromedioGrupal(item.calificaciones);
                 const votos = Object.values(item.calificaciones).filter(
-                  (c) => c.puntaje > 0 || c.opinion.trim().length > 0
+                  (c) => c.puntaje > 0 || c.opinion.trim().length > 0,
                 );
                 const seleccionado = juegoSeleccionadoId === item.id;
                 const imagenTarjeta = normalizarUrlSegura(item.imagenUrl);
                 const urlRobloxTarjeta = construirUrlRoblox(item.placeId);
                 const etiquetaGeneroTarjeta = unirCategoriasConBarras(
-                  separarCategorias(item.genero)
+                  separarCategorias(item.genero),
                 );
 
                 return (
@@ -5765,7 +5824,7 @@ export default function HomePage() {
                         className={`inline-block mt-1 rounded-full px-3 py-0.5 text-xs font-semibold border ${superficieSub}`}
                       >
                         {unirCategoriasConBarras(
-                          separarCategorias(juegoDetalleActivo.genero)
+                          separarCategorias(juegoDetalleActivo.genero),
                         )}
                       </span>
                     )}
@@ -5784,7 +5843,7 @@ export default function HomePage() {
                 </div>
 
                 {Object.values(juegoDetalleActivo.calificaciones).some(
-                  (c) => c.opinion.trim().length > 0
+                  (c) => c.opinion.trim().length > 0,
                 ) && (
                   <div className="space-y-2">
                     <p className="text-xs font-bold opacity-75">
@@ -5805,7 +5864,9 @@ export default function HomePage() {
                               ★ {c.puntaje || "—"}
                             </span>
                           </div>
-                          <p className="leading-relaxed opacity-90">{c.opinion}</p>
+                          <p className="leading-relaxed opacity-90">
+                            {c.opinion}
+                          </p>
                         </div>
                       ))}
                   </div>
@@ -5881,7 +5942,7 @@ export default function HomePage() {
                         <span className="truncate">
                           {categoriasSeleccionadasEditarDetalle.length > 0
                             ? unirCategoriasConBarras(
-                                categoriasSeleccionadasEditarDetalle
+                                categoriasSeleccionadasEditarDetalle,
                               )
                             : "Elegir categorías..."}
                         </span>
@@ -5917,7 +5978,7 @@ export default function HomePage() {
                               const activa =
                                 categoriasSeleccionadasEditarDetalle.some(
                                   (c) =>
-                                    claveCategoria(c) === claveCategoria(cat)
+                                    claveCategoria(c) === claveCategoria(cat),
                                 );
                               return (
                                 <button
@@ -5926,7 +5987,7 @@ export default function HomePage() {
                                   onClick={() =>
                                     alternarCategoriaEditar(
                                       juegoDetalleActivo.id,
-                                      cat
+                                      cat,
                                     )
                                   }
                                   className={`rounded-lg px-2 py-0.5 text-[11px] font-bold border transition-all ${
