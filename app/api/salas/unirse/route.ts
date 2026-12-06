@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { FieldValue } from "firebase-admin/firestore";
 import { getAdminFirestore } from "@/lib/firebaseAdmin";
 import { protegerRutaApi } from "@/lib/protegerRutaApi";
 
@@ -57,6 +56,16 @@ export async function POST(req: NextRequest) {
             ? rolPrevio
             : "miembro";
 
+      const miembrosUidsPrevios = Array.isArray(data.miembrosUids)
+        ? data.miembrosUids.filter(
+            (id): id is string =>
+              typeof id === "string" && id.trim().length > 0,
+          )
+        : [];
+      const miembrosUidsActualizados = miembrosUidsPrevios.includes(uidActual)
+        ? miembrosUidsPrevios
+        : [...miembrosUidsPrevios, uidActual];
+
       tx.set(
         salaRef,
         {
@@ -65,7 +74,7 @@ export async function POST(req: NextRequest) {
             ...miembrosPrevios,
             [uidActual]: rolFinal,
           },
-          miembrosUids: FieldValue.arrayUnion(uidActual),
+          miembrosUids: miembrosUidsActualizados,
         },
         { merge: true },
       );
