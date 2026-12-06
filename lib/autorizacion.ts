@@ -1,6 +1,23 @@
 import "server-only";
-import { DecodedIdToken } from "firebase-admin/auth";
-import { getAdminAuth } from "./firebaseAdmin";
+
+export interface DecodedIdToken {
+  aud: string;
+  auth_time: number;
+  email?: string;
+  email_verified?: boolean;
+  firebase: {
+    identities: { [key: string]: any };
+    sign_in_provider: string;
+    [key: string]: any;
+  };
+  iss: string;
+  sub: string;
+  uid: string;
+  user_id: string;
+  iat: number;
+  exp: number;
+  [key: string]: any;
+}
 
 export type TipoErrorAutorizacion = "auth" | "servidor";
 
@@ -9,9 +26,8 @@ export type ResultadoVerificacionToken =
   | { exito: false; tipoError: TipoErrorAutorizacion; mensaje: string };
 
 /**
- * Verifica un token ID de Firebase enviado desde el cliente.
- * Separa los errores de autenticación (token inválido/expirado/ausente)
- * de los errores internos del servidor.
+ * Verifica un token ID de Firebase enviado desde el cliente usando la API REST de Google Identity Toolkit.
+ * Esto evita importar firebase-admin/auth y resuelve el error ERR_REQUIRE_ESM (jwks-rsa / jose) en Vercel Node 26.
  */
 export async function verificarIdToken(
   token: string
@@ -24,28 +40,79 @@ export async function verificarIdToken(
     };
   }
 
-  try {
-    const auth = getAdminAuth();
-    const tokenDecodificado = await auth.verifyIdToken(token);
+  const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
+  if (!apiKey) {
+    console.error("Falta la variable NEXT_PUBLIC_FIREBASE_API_KEY para validar el ID token.");
     return {
-      exito: true,
-      uid: tokenDecodificado.uid,
-      tokenDecodificado,
+      exito: false,
+      tipoError: "servidor",
+      mensaje: "Error de configuración del servidor de autenticación.",
     };
-  } catch (error: unknown) {
-    const err = error as { code?: string; message?: string };
-    const code = err?.code || "";
-    const esErrorAuth =
-      typeof code === "string" && (code.startsWith("auth/") || code.includes("auth/"));
+  }
 
-    if (esErrorAuth) {
+  try {
+    const res = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${apiKey}`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ idToken: token }),
+      }
+    );
+
+    const data = (await res.json()) as {
+      error?: { code?: number; message?: string };
+      users?: Array<{
+        localId: string;
+        email?: string;
+        emailVerified?: boolean;
+        displayName?: string;
+        providerUserInfo?: Array<{ providerId: string }>;
+      }>;
+    };
+
+    if (!res.ok || data.error || !data.users || data.users.length === 0) {
+      const msg = data.error?.message || "Token de autenticación no válido o expirado.";
       return {
         exito: false,
         tipoError: "auth",
-        mensaje: err.message || "Token de autenticación no válido o expirado.",
+        mensaje: msg,
       };
     }
 
+    const user = data.users[0];
+    const uid = user.localId;
+    const projectId =
+      process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ||
+      process.env.FIREBASE_PROJECT_ID ||
+      "";
+
+    const tokenDecodificado: DecodedIdToken = {
+      uid,
+      user_id: uid,
+      sub: uid,
+      email: user.email,
+      email_verified: user.emailVerified,
+      aud: projectId,
+      iss: `https://securetoken.google.com/${projectId}`,
+      auth_time: Math.floor(Date.now() / 1000),
+      iat: Math.floor(Date.now() / 1000),
+      exp: Math.floor(Date.now() / 1000) + 3600,
+      firebase: {
+        identities: user.email ? { email: [user.email] } : {},
+        sign_in_provider: user.providerUserInfo?.[0]?.providerId || "password",
+      },
+    };
+
+    return {
+      exito: true,
+      uid,
+      tokenDecodificado,
+    };
+  } catch (error: unknown) {
+    console.error("Error al verificar token con Google Identity Toolkit:", error);
     return {
       exito: false,
       tipoError: "servidor",
