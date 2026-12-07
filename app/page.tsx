@@ -20,6 +20,8 @@ import {
 import {
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   signOut,
@@ -1459,6 +1461,22 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
+    getRedirectResult(auth)
+      .then((resultado) => {
+        if (resultado?.user) {
+          setEsAdminActivo(false);
+          setModoDemoActivo(false);
+          setSalaActiva(null);
+          cargarOCrearPerfilUnicoPorGmail(resultado.user);
+        }
+      })
+      .catch((err: any) => {
+        console.error("Error al obtener resultado de redirección:", err);
+        if (err?.code) {
+          setErrorAuth(`Error de autenticación con Google (${err.code}).`);
+        }
+      });
+
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setUsuarioGoogle(user);
       setAuthListo(true);
@@ -1844,15 +1862,40 @@ export default function HomePage() {
       }
       const proveedor = new GoogleAuthProvider();
       proveedor.setCustomParameters({ prompt: "select_account" });
-      const credencial = await signInWithPopup(auth, proveedor);
-      setEsAdminActivo(false);
-      setModoDemoActivo(false);
-      setSalaActiva(null);
-      await cargarOCrearPerfilUnicoPorGmail(credencial.user);
-    } catch (error) {
-      console.error("Error al iniciar sesión con Google:", error);
+      try {
+        const credencial = await signInWithPopup(auth, proveedor);
+        setEsAdminActivo(false);
+        setModoDemoActivo(false);
+        setSalaActiva(null);
+        await cargarOCrearPerfilUnicoPorGmail(credencial.user);
+      } catch (popupError: any) {
+        const codigo = popupError?.code || "";
+        const esFalloMovil = [
+          "auth/popup-blocked",
+          "auth/popup-closed-by-user",
+          "auth/cancelled-popup-request",
+          "auth/operation-not-supported-in-this-environment",
+        ].includes(codigo);
+
+        if (esFalloMovil) {
+          await signInWithRedirect(auth, proveedor);
+          return;
+        }
+
+        console.error("Error al iniciar sesión con Google:", popupError);
+        setErrorAuth(
+          codigo
+            ? `No se pudo completar el inicio con Google (${codigo}).`
+            : "No se pudo completar el inicio con Google. Podés usar correo y contraseña o la demo abajo.",
+        );
+      }
+    } catch (error: any) {
+      console.error("Error general al continuar con Google:", error);
+      const codigo = error?.code || "";
       setErrorAuth(
-        "No se pudo completar el inicio con Google. Podés usar correo y contraseña o la demo abajo.",
+        codigo
+          ? `Error al conectar con Google (${codigo}).`
+          : "No se pudo completar el inicio con Google. Podés usar correo y contraseña o la demo abajo.",
       );
     } finally {
       setIniciandoGoogle(false);
