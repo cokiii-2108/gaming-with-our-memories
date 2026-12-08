@@ -40,10 +40,9 @@ import {
   unirCategoriasConBarras,
 } from "@/data/categoriasRoblox50";
 import {
-  CATEGORIAS_LOGRO,
   CategoriaLogro,
-  METRICAS_LOGRO,
   MetricaLogro,
+  METRICAS_LOGRO,
 } from "@/data/logrosRoblox50";
 import {
   eliminarLogroSala,
@@ -76,9 +75,6 @@ import {
   STORAGE_SALA_ACTIVA_KEY,
   STORAGE_PERFIL_EMAIL_PREFIX,
   PREFS_POR_DEFECTO,
-  ICONOS_JUGADOR,
-  PALETA_RULETA_5_COLORES,
-  PARTICULAS_CELEBRACION,
 } from "@/types/gwom";
 
 const COLORES_ACENTO: Record<
@@ -162,13 +158,10 @@ import {
   normalizarActividad,
   obtenerHoraActual,
   obtenerSimboloIcono,
-  obtenerIniciales,
   normalizarUrlSegura,
   formatearEtiquetaConectado,
   parsearEtiquetaConectado,
   sincronizarListaConectados,
-  generarContrasenaAleatoria,
-  calcularCoordenadasSectorSVG,
 } from "@/lib/gwomHelpers";
 import {
   normalizarClaveJuego,
@@ -178,7 +171,18 @@ import {
   extraerCalificacionesDesdeDoc,
 } from "@/lib/juegosSync";
 import { AvatarJugador } from "@/components/AvatarJugador";
-import { SelectorEstrellas } from "@/components/SelectorEstrellas";
+import { ModalRuleta } from "@/components/ModalRuleta";
+import { ModalLogrosAdmin } from "@/components/ModalLogrosAdmin";
+import { ModalCategoriasAdmin } from "@/components/ModalCategoriasAdmin";
+import { ModalConfiguracion } from "@/components/ModalConfiguracion";
+import { PantallaInicio } from "@/components/PantallaInicio";
+import { PantallaSalas } from "@/components/PantallaSalas";
+import { FormularioAgregarJuego } from "@/components/FormularioAgregarJuego";
+import { VistaLogros } from "@/components/VistaLogros";
+import { VistaEstadisticas } from "@/components/VistaEstadisticas";
+import { VistaRanking } from "@/components/VistaRanking";
+import { VistaGaleria } from "@/components/VistaGaleria";
+import { PanelDetalleJuego } from "@/components/PanelDetalleJuego";
 export default function HomePage() {
   const formAgregarRef = useRef<HTMLFormElement | null>(null);
   const tituloInputRef = useRef<HTMLInputElement | null>(null);
@@ -2103,6 +2107,18 @@ export default function HomePage() {
     }
   }
 
+  function generarContrasenaAleatoria(longitud = 8): string {
+    const caracteres =
+      "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+    let resultado = "";
+    for (let i = 0; i < longitud; i++) {
+      resultado += caracteres.charAt(
+        Math.floor(Math.random() * caracteres.length),
+      );
+    }
+    return resultado;
+  }
+
   async function manejarCrearSala(e: React.FormEvent) {
     e.preventDefault();
     setErrorCrearSala("");
@@ -2691,7 +2707,10 @@ export default function HomePage() {
     let totalVotos = 0;
     let totalResenas = 0;
     let conPlaceId = 0;
-    const conteoCategorias: Record<string, { etiqueta: string; cantidad: number }> = {};
+    const conteoCategorias: Record<
+      string,
+      { etiqueta: string; cantidad: number }
+    > = {};
     const resenasPorJugador: Record<string, number> = {};
 
     for (const juego of juegos) {
@@ -2859,1708 +2878,253 @@ export default function HomePage() {
 
   // Modal de Ruleta Visual (Pendientes y Todos los juegos)
   const modalRuleta = modalRuletaAbierto && (
-    <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <style>{`
-        @keyframes caerPapelito {
-          0% {
-            transform: translateY(-18px) rotate(0deg) scale(0.8);
-            opacity: 0;
-          }
-          15% {
-            opacity: 1;
-          }
-          100% {
-            transform: translateY(270px) rotate(540deg) scale(1.15);
-            opacity: 0;
-          }
-        }
-        @keyframes destelloGanador {
-          0%, 100% {
-            transform: scale(1);
-          }
-          50% {
-            transform: scale(1.03);
-          }
-        }
-      `}</style>
-
-      <div
-        className={`relative w-full max-w-2xl lg:max-w-5xl rounded-3xl border shadow-2xl p-5 sm:p-7 lg:p-8 space-y-5 lg:space-y-6 max-h-[92vh] overflow-y-auto ${
-          esOscuro
-            ? "bg-slate-900 border-slate-700 text-slate-100"
-            : "bg-white border-purple-100 text-slate-800"
-        }`}
-      >
-        <div className="flex items-start justify-between gap-3 border-b border-slate-200/20 pb-4">
-          <div>
-            <p
-              className={`text-xs font-extrabold uppercase tracking-wider ${
-                esOscuro
-                  ? acentoActual.textoAcentoOscuro
-                  : acentoActual.textoAcentoClaro
-              }`}
-            >
-              🎲 Ruleta Aleatoria de la Sala
-            </p>
-            <h2 className="text-xl sm:text-2xl font-extrabold mt-0.5">
-              ¿A qué jugamos hoy?
-            </h2>
-            <p className="text-xs opacity-75 mt-0.5">
-              Elegí si querés sortear solo entre los juegos Pendientes o entre
-              Todos los juegos de la sala.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              if (timerRuletaRef.current) clearTimeout(timerRuletaRef.current);
-              setGirandoRuleta(false);
-              setModalRuletaAbierto(false);
-            }}
-            className="rounded-xl px-2.5 py-1.5 text-xs font-bold opacity-70 hover:opacity-100 border border-slate-300/30 cursor-pointer"
-          >
-            ✕
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
-          <div className="lg:col-span-6 flex flex-col items-center justify-center space-y-4">
-            {candidatosRuleta.length === 0 ? (
-              <div
-                className={`w-full rounded-3xl border border-dashed p-8 lg:p-12 text-center text-sm ${superficieSub}`}
-              >
-                {modoRuletaActivo === "pendientes"
-                  ? "No hay juegos en Pendientes todavía. Agregá alguno o cambiá a 'Todos los juegos'."
-                  : "Todavía no hay juegos cargados en esta sala."}
-              </div>
-            ) : (
-              <div className="relative flex flex-col items-center justify-center pt-2">
-                <div
-                  aria-hidden="true"
-                  className="z-20 -mb-3 flex flex-col items-center drop-shadow-md"
-                >
-                  <div className="w-0 h-0 border-l-[15px] border-l-transparent border-r-[15px] border-r-transparent border-t-[26px] border-t-amber-400" />
-                </div>
-
-                <div className="relative w-72 h-72 sm:w-80 sm:h-80 lg:w-[400px] lg:h-[400px] rounded-full p-2.5 bg-gradient-to-tr from-purple-600 via-pink-500 via-blue-600 via-emerald-500 to-sky-400 shadow-2xl">
-                  <svg
-                    viewBox="0 0 320 320"
-                    className="w-full h-full rounded-full overflow-hidden"
-                    style={{
-                      transform: `rotate(${rotacionRuletaDeg}deg)`,
-                      transition: girandoRuleta
-                        ? "transform 4.2s cubic-bezier(0.12, 0.85, 0.18, 1)"
-                        : "none",
-                    }}
-                  >
-                    {candidatosRuleta.map((juego, idx) => {
-                      const total = candidatosRuleta.length;
-                      const angulo = 360 / total;
-                      const inicio = idx * angulo;
-                      const fin = (idx + 1) * angulo;
-                      const medio = inicio + angulo / 2;
-                      const colorGajo =
-                        PALETA_RULETA_5_COLORES[
-                          idx % PALETA_RULETA_5_COLORES.length
-                        ];
-
-                      if (total === 1) {
-                        return (
-                          <g key={juego.id}>
-                            <circle
-                              cx={160}
-                              cy={160}
-                              r={156}
-                              fill={colorGajo.hex}
-                            />
-                            <text
-                              x={160}
-                              y={92}
-                              fill="#ffffff"
-                              stroke="rgba(15, 23, 42, 0.5)"
-                              strokeWidth="2.4"
-                              paintOrder="stroke"
-                              fontSize="14"
-                              fontWeight="800"
-                              textAnchor="middle"
-                            >
-                              {juego.titulo.slice(0, 24)}
-                            </text>
-                          </g>
-                        );
-                      }
-
-                      const pathD = calcularCoordenadasSectorSVG(
-                        160,
-                        160,
-                        156,
-                        inicio,
-                        fin,
-                      );
-                      const radTexto = ((medio - 90) * Math.PI) / 180;
-                      const radioTexto = total > 14 ? 105 : 98;
-                      const tx = 160 + radioTexto * Math.cos(radTexto);
-                      const ty = 160 + radioTexto * Math.sin(radTexto);
-                      const maxChars =
-                        total <= 6 ? 16 : total <= 12 ? 12 : total <= 20 ? 9 : 7;
-                      const etiquetaCorta =
-                        juego.titulo.length > maxChars
-                          ? `${juego.titulo.slice(0, maxChars - 1)}…`
-                          : juego.titulo;
-                      const fontSize =
-                        total <= 6
-                          ? 12.5
-                          : total <= 12
-                            ? 10.5
-                            : total <= 20
-                              ? 9
-                              : 7.5;
-
-                      return (
-                        <g key={juego.id}>
-                          <path
-                            d={pathD}
-                            fill={colorGajo.hex}
-                            stroke="#ffffff"
-                            strokeWidth={total > 24 ? "0.8" : "1.6"}
-                          />
-                          <text
-                            x={tx}
-                            y={ty}
-                            fill="#ffffff"
-                            stroke="rgba(15, 23, 42, 0.5)"
-                            strokeWidth={total > 12 ? "1.6" : "2.2"}
-                            strokeLinejoin="round"
-                            paintOrder="stroke"
-                            fontSize={fontSize}
-                            fontWeight="800"
-                            textAnchor="middle"
-                            dominantBaseline="middle"
-                            transform={`rotate(${medio + 90}, ${tx}, ${ty})`}
-                          >
-                            {etiquetaCorta}
-                          </text>
-                        </g>
-                      );
-                    })}
-                  </svg>
-
-                  <button
-                    type="button"
-                    disabled={girandoRuleta}
-                    onClick={girarRuletaAnimada}
-                    className="absolute inset-0 m-auto w-20 h-20 lg:w-24 lg:h-24 rounded-full bg-white text-slate-900 border-4 border-amber-400 shadow-lg font-extrabold text-xs lg:text-sm uppercase tracking-wider flex flex-col items-center justify-center hover:scale-105 active:scale-95 transition-transform disabled:opacity-80 cursor-pointer"
-                  >
-                    <span>{girandoRuleta ? "..." : "GIRAR"}</span>
-                    <span className="text-[10px] lg:text-xs font-bold text-purple-600">
-                      🎲
-                    </span>
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div className="flex items-center justify-center gap-1.5 flex-wrap pt-1">
-              {PALETA_RULETA_5_COLORES.map((c) => (
-                <span
-                  key={c.id}
-                  className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-slate-300/25"
-                >
-                  <span
-                    className="w-2.5 h-2.5 rounded-full"
-                    style={{ backgroundColor: c.hex }}
-                  />
-                  <span>{c.nombre}</span>
-                </span>
-              ))}
-            </div>
-          </div>
-
-          <div className="lg:col-span-6 space-y-4">
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                disabled={girandoRuleta}
-                onClick={() => {
-                  setModoRuletaActivo("pendientes");
-                  setJuegoGanadorRuleta(null);
-                }}
-                className={`rounded-2xl border py-2.5 px-3 text-xs sm:text-sm font-extrabold transition-all disabled:opacity-50 cursor-pointer ${
-                  modoRuletaActivo === "pendientes"
-                    ? "bg-gradient-to-r from-purple-600 via-pink-500 to-rose-500 text-white border-transparent shadow-sm"
-                    : `${superficieSub} opacity-80 hover:opacity-100`
-                }`}
-              >
-                ⏳ Solo Pendientes ({juegosPendientes.length})
-              </button>
-
-              <button
-                type="button"
-                disabled={girandoRuleta}
-                onClick={() => {
-                  setModoRuletaActivo("todos");
-                  setJuegoGanadorRuleta(null);
-                }}
-                className={`rounded-2xl border py-2.5 px-3 text-xs sm:text-sm font-extrabold transition-all disabled:opacity-50 cursor-pointer ${
-                  modoRuletaActivo === "todos"
-                    ? "bg-gradient-to-r from-blue-600 via-sky-500 to-emerald-500 text-white border-transparent shadow-sm"
-                    : `${superficieSub} opacity-80 hover:opacity-100`
-                }`}
-              >
-                🎮 Todos los juegos ({juegos.length})
-              </button>
-            </div>
-
-            {candidatosRuleta.length > 0 && (
-              <button
-                type="button"
-                disabled={girandoRuleta}
-                onClick={girarRuletaAnimada}
-                className={`w-full rounded-2xl py-3 px-4 text-sm font-extrabold shadow-md transition-all cursor-pointer disabled:opacity-60 ${acentoActual.botonPrimario}`}
-              >
-                {girandoRuleta
-                  ? "🎲 Girando la ruleta..."
-                  : "🎲 ¡Girar ruleta ahora!"}
-              </button>
-            )}
-
-            {juegoGanadorRuleta && (
-              <div
-                style={{ animation: "destelloGanador 1.4s ease-in-out 2" }}
-                className="relative overflow-hidden rounded-3xl border-2 border-amber-400 bg-gradient-to-br from-purple-600/20 via-pink-500/20 to-sky-500/20 p-4 sm:p-5 shadow-xl space-y-3"
-              >
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 overflow-hidden"
-                >
-                  {PARTICULAS_CELEBRACION.map((p, i) => (
-                    <span
-                      key={i}
-                      style={{
-                        left: p.left,
-                        top: "-10px",
-                        color: p.color,
-                        animation: `caerPapelito ${p.dur} ease-out ${p.delay} infinite`,
-                      }}
-                      className="absolute text-lg font-extrabold select-none"
-                    >
-                      {p.forma}
-                    </span>
-                  ))}
-                </div>
-
-                <div className="relative z-10 flex flex-col sm:flex-row items-center gap-4">
-                  {normalizarUrlSegura(juegoGanadorRuleta.imagenUrl) ? (
-                    <img
-                      src={normalizarUrlSegura(juegoGanadorRuleta.imagenUrl)}
-                      alt={juegoGanadorRuleta.titulo}
-                      className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl object-cover border-2 border-white/80 shadow-md shrink-0"
-                    />
-                  ) : (
-                    <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-gradient-to-br from-purple-600 to-pink-500 text-white flex items-center justify-center text-3xl font-extrabold shrink-0">
-                      🎮
-                    </div>
-                  )}
-
-                  <div className="flex-1 text-center sm:text-left space-y-1.5 min-w-0">
-                    <span className="inline-block rounded-full bg-amber-400 text-slate-950 px-3 py-0.5 text-[11px] font-extrabold uppercase tracking-wider">
-                      🎉 ¡Juego Elegido!
-                    </span>
-                    <h3 className="text-xl sm:text-2xl font-extrabold leading-tight">
-                      {juegoGanadorRuleta.titulo}
-                    </h3>
-                    <p className="text-xs font-semibold opacity-80">
-                      {juegoGanadorRuleta.genero} ·{" "}
-                      {juegoGanadorRuleta.pendiente
-                        ? "En Pendientes"
-                        : "Ya jugado"}
-                    </p>
-
-                    <div className="pt-1.5 flex items-center justify-center sm:justify-start gap-2 flex-wrap">
-                      <button
-                        type="button"
-                        onClick={() => irAlJuegoGanador(juegoGanadorRuleta)}
-                        className={`rounded-xl px-4 py-2 text-xs font-extrabold shadow-sm cursor-pointer ${acentoActual.botonPrimario}`}
-                      >
-                        Ir al juego en la sala →
-                      </button>
-
-                      {construirUrlRoblox(juegoGanadorRuleta.placeId) && (
-                        <a
-                          href={construirUrlRoblox(juegoGanadorRuleta.placeId)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 text-xs font-extrabold shadow-sm"
-                        >
-                          ▶ Abrir en Roblox
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {candidatosRuleta.length > 0 && (
-              <div
-                className={`rounded-2xl border p-4 space-y-2.5 ${superficieSub}`}
-              >
-                <div className="flex items-center justify-between text-xs font-bold">
-                  <span>
-                    Opciones en esta ruleta ({candidatosRuleta.length})
-                  </span>
-                  <span className="text-[11px] opacity-65">
-                    Cada color coincide con su sector
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 lg:max-h-56 overflow-y-auto pr-1">
-                  {candidatosRuleta.map((j, idx) => {
-                    const colorGajo =
-                      PALETA_RULETA_5_COLORES[
-                        idx % PALETA_RULETA_5_COLORES.length
-                      ];
-                    return (
-                      <div
-                        key={j.id}
-                        className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs font-bold ${
-                          esOscuro
-                            ? "bg-slate-900/75 border-slate-700/70 text-slate-100"
-                            : "bg-white/90 border-slate-200/80 text-slate-800"
-                        }`}
-                      >
-                        <span
-                          style={{ backgroundColor: colorGajo.hex }}
-                          className="w-5 h-5 rounded-full text-[10px] font-extrabold text-white flex items-center justify-center shrink-0"
-                        >
-                          {idx + 1}
-                        </span>
-                        <span className="truncate">{j.titulo}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
+    <ModalRuleta
+      esOscuro={esOscuro}
+      acentoActual={acentoActual}
+      superficieSub={superficieSub}
+      modoRuletaActivo={modoRuletaActivo}
+      girandoRuleta={girandoRuleta}
+      rotacionRuletaDeg={rotacionRuletaDeg}
+      candidatosRuleta={candidatosRuleta}
+      juegosPendientesCount={juegosPendientes.length}
+      juegosTotalesCount={juegos.length}
+      juegoGanadorRuleta={juegoGanadorRuleta}
+      onCerrar={() => {
+        if (timerRuletaRef.current) clearTimeout(timerRuletaRef.current);
+        setGirandoRuleta(false);
+        setModalRuletaAbierto(false);
+      }}
+      onCambiarModo={(modo) => {
+        setModoRuletaActivo(modo);
+        setJuegoGanadorRuleta(null);
+      }}
+      onGirar={girarRuletaAnimada}
+      onIrAlJuegoGanador={irAlJuegoGanador}
+    />
   );
 
   // Modal exclusivo de Administrador para agregar, modificar y eliminar logros de la sala
   const modalLogrosAdmin = esAdminActivo &&
     salaActiva &&
     mostrarGestorLogrosAdmin && (
-      <div className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4">
-        <div
-          className={`w-full max-w-2xl rounded-3xl border shadow-2xl p-6 space-y-5 max-h-[90vh] overflow-y-auto ${
-            esOscuro
-              ? "bg-slate-900 border-slate-700 text-slate-100"
-              : "bg-white border-purple-100 text-slate-800"
-          }`}
-        >
-          <div className="flex items-start justify-between gap-3 border-b border-slate-200/20 pb-4">
-            <div>
-              <p className="text-xs font-extrabold uppercase tracking-wider text-amber-400">
-                🛡️ Exclusivo Administrador · {salaActiva.nombre}
-              </p>
-              <h2 className="text-xl font-extrabold mt-0.5">
-                Gestionar Logros ({logrosDefinidosSala.length})
-              </h2>
-              <p className="text-xs opacity-70 mt-0.5">
-                Agregá logros nuevos, editá los existentes o quitá logros solo
-                en esta sala.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setMostrarGestorLogrosAdmin(false);
-                limpiarFormularioLogroAdmin();
-                setMensajeAdminLogros("");
-              }}
-              className="rounded-xl px-2.5 py-1.5 text-xs font-bold opacity-70 hover:opacity-100 border border-slate-300/30"
-            >
-              ✕
-            </button>
-          </div>
-
-          <form
-            onSubmit={manejarGuardarLogroAdmin}
-            className={`rounded-2xl border p-4 space-y-3 ${superficieSub}`}
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-extrabold uppercase tracking-wider opacity-85">
-                {logroEditandoId ? "Modificar logro" : "Crear nuevo logro"}
-              </span>
-              {logroEditandoId && (
-                <button
-                  type="button"
-                  onClick={limpiarFormularioLogroAdmin}
-                  className="text-xs underline opacity-75 hover:opacity-100"
-                >
-                  Cancelar edición
-                </button>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-              <div>
-                <label className="block text-[11px] font-semibold mb-1">
-                  Ícono
-                </label>
-                <input
-                  type="text"
-                  value={iconoLogroDraft}
-                  onChange={(e) => setIconoLogroDraft(e.target.value)}
-                  maxLength={6}
-                  className={`w-full rounded-xl border px-3 py-2 text-sm text-center ${
-                    esOscuro
-                      ? "bg-slate-900 border-slate-700 text-white"
-                      : "bg-white border-slate-200 text-slate-800"
-                  }`}
-                />
-              </div>
-
-              <div className="sm:col-span-3">
-                <label className="block text-[11px] font-semibold mb-1">
-                  Título del logro
-                </label>
-                <input
-                  type="text"
-                  value={tituloLogroDraft}
-                  onChange={(e) => setTituloLogroDraft(e.target.value)}
-                  placeholder="Ej: Maestros de la Ruleta"
-                  className={`w-full rounded-xl border px-3 py-2 text-sm ${
-                    esOscuro
-                      ? "bg-slate-900 border-slate-700 text-white"
-                      : "bg-white border-slate-200 text-slate-800"
-                  }`}
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-semibold mb-1">
-                Descripción
-              </label>
-              <input
-                type="text"
-                value={descripcionLogroDraft}
-                onChange={(e) => setDescripcionLogroDraft(e.target.value)}
-                placeholder="Ej: Completar 15 juegos jugados en la sala."
-                className={`w-full rounded-xl border px-3 py-2 text-sm ${
-                  esOscuro
-                    ? "bg-slate-900 border-slate-700 text-white"
-                    : "bg-white border-slate-200 text-slate-800"
-                }`}
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <div>
-                <label className="block text-[11px] font-semibold mb-1">
-                  Categoría
-                </label>
-                <select
-                  value={categoriaLogroDraft}
-                  onChange={(e) =>
-                    setCategoriaLogroDraft(e.target.value as CategoriaLogro)
-                  }
-                  className={`w-full rounded-xl border px-2.5 py-2 text-xs font-bold ${
-                    esOscuro
-                      ? "bg-slate-900 border-slate-700 text-white"
-                      : "bg-white border-slate-200 text-slate-800"
-                  }`}
-                >
-                  {CATEGORIAS_LOGRO.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold mb-1">
-                  Métrica
-                </label>
-                <select
-                  value={metricaLogroDraft}
-                  onChange={(e) =>
-                    setMetricaLogroDraft(e.target.value as MetricaLogro)
-                  }
-                  className={`w-full rounded-xl border px-2.5 py-2 text-xs font-bold ${
-                    esOscuro
-                      ? "bg-slate-900 border-slate-700 text-white"
-                      : "bg-white border-slate-200 text-slate-800"
-                  }`}
-                >
-                  {METRICAS_LOGRO.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.etiqueta}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold mb-1">
-                  Meta
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  value={metaLogroDraft}
-                  onChange={(e) =>
-                    setMetaLogroDraft(Math.max(1, Number(e.target.value) || 1))
-                  }
-                  className={`w-full rounded-xl border px-3 py-2 text-sm ${
-                    esOscuro
-                      ? "bg-slate-900 border-slate-700 text-white"
-                      : "bg-white border-slate-200 text-slate-800"
-                  }`}
-                />
-              </div>
-            </div>
-
-            <div className="flex justify-end pt-1">
-              <button
-                type="submit"
-                disabled={guardandoLogroAdmin || !tituloLogroDraft.trim()}
-                className={`rounded-xl px-4 py-2 text-xs font-bold shadow-xs disabled:opacity-50 ${acentoActual.botonPrimario}`}
-              >
-                {guardandoLogroAdmin
-                  ? "Guardando..."
-                  : logroEditandoId
-                    ? "Guardar cambios"
-                    : "+ Agregar logro"}
-              </button>
-            </div>
-          </form>
-
-          {mensajeAdminLogros && (
-            <p className="text-xs font-bold rounded-xl border px-3 py-2 bg-amber-500/10 border-amber-500/30 text-amber-300">
-              {mensajeAdminLogros}
-            </p>
-          )}
-
-          <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-            {logrosDefinidosSala.map((logro) => (
-              <div
-                key={logro.id}
-                className={`rounded-2xl border px-3.5 py-2.5 flex items-center justify-between gap-3 ${superficieSub}`}
-              >
-                <div className="min-w-0">
-                  <p className="text-xs font-extrabold truncate">
-                    {logro.icono} {logro.titulo}{" "}
-                    <span className="opacity-65 font-semibold">
-                      (Meta: {logro.meta} · {logro.metrica})
-                    </span>
-                  </p>
-                  <p className="text-[11px] opacity-75 truncate">
-                    {logro.descripcion}
-                  </p>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => prepararEdicionLogroAdmin(logro)}
-                    className="px-2.5 py-1 rounded-lg border border-slate-400/30 text-xs font-bold hover:bg-purple-500/15"
-                  >
-                    ✎
-                  </button>
-                  <button
-                    type="button"
-                    disabled={guardandoLogroAdmin}
-                    onClick={() => manejarEliminarLogroAdmin(logro)}
-                    className="px-2.5 py-1 rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-400 text-xs font-bold hover:bg-rose-500/20 disabled:opacity-40"
-                  >
-                    ✕
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
+      <ModalLogrosAdmin
+        esOscuro={esOscuro}
+        acentoActual={acentoActual}
+        superficieSub={superficieSub}
+        nombreSala={salaActiva.nombre}
+        logrosDefinidosSala={logrosDefinidosSala}
+        logroEditandoId={logroEditandoId}
+        iconoLogroDraft={iconoLogroDraft}
+        tituloLogroDraft={tituloLogroDraft}
+        descripcionLogroDraft={descripcionLogroDraft}
+        categoriaLogroDraft={categoriaLogroDraft}
+        metricaLogroDraft={metricaLogroDraft}
+        metaLogroDraft={metaLogroDraft}
+        guardandoLogroAdmin={guardandoLogroAdmin}
+        mensajeAdminLogros={mensajeAdminLogros}
+        onCambiarIcono={setIconoLogroDraft}
+        onCambiarTitulo={setTituloLogroDraft}
+        onCambiarDescripcion={setDescripcionLogroDraft}
+        onCambiarCategoria={setCategoriaLogroDraft}
+        onCambiarMetrica={setMetricaLogroDraft}
+        onCambiarMeta={setMetaLogroDraft}
+        onCerrar={() => {
+          setMostrarGestorLogrosAdmin(false);
+          limpiarFormularioLogroAdmin();
+          setMensajeAdminLogros("");
+        }}
+        onCancelarEdicion={limpiarFormularioLogroAdmin}
+        onSubmit={manejarGuardarLogroAdmin}
+        onPrepararEdicion={prepararEdicionLogroAdmin}
+        onEliminar={manejarEliminarLogroAdmin}
+      />
     );
 
   // Modal exclusivo de Administrador para agregar, modificar y eliminar categorías
   const modalCategoriasAdmin = esAdminActivo &&
     mostrarGestorCategoriasAdmin && (
-      <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-        <div
-          className={`w-full max-w-xl rounded-3xl border shadow-2xl p-6 space-y-5 max-h-[90vh] overflow-y-auto ${
-            esOscuro
-              ? "bg-slate-900 border-slate-700 text-slate-100"
-              : "bg-white border-purple-100 text-slate-800"
-          }`}
-        >
-          <div className="flex items-start justify-between gap-3 border-b border-slate-200/20 pb-4">
-            <div>
-              <p className="text-xs font-extrabold uppercase tracking-wider text-blue-400">
-                🛡️ Exclusivo Administrador
-              </p>
-              <h2 className="text-xl font-extrabold mt-0.5">
-                Gestionar Categorías ({categoriasDisponibles.length})
-              </h2>
-              <p className="text-xs opacity-70 mt-0.5">
-                Agregá nuevas categorías, modificá nombres existentes o eliminá
-                las que no quieras usar.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setMostrarGestorCategoriasAdmin(false);
-                setCategoriaAEditarClave("");
-                setNombreEditadoCategoriaAdmin("");
-                setMensajeAdminCategorias("");
-              }}
-              className="rounded-xl px-2.5 py-1.5 text-xs font-bold opacity-70 hover:opacity-100 border border-slate-300/30"
-            >
-              ✕
-            </button>
-          </div>
-
-          <form
-            onSubmit={manejarAgregarCategoriaAdmin}
-            className={`rounded-2xl border p-4 space-y-2.5 ${superficieSub}`}
-          >
-            <label className="block text-xs font-extrabold uppercase tracking-wider opacity-80">
-              Agregar nueva categoría
-            </label>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={nuevaCategoriaAdmin}
-                onChange={(e) => setNuevaCategoriaAdmin(e.target.value)}
-                placeholder="Ej: Cooperativo, Battle Royale, Ritmo..."
-                className={`flex-1 rounded-xl border px-3.5 py-2 text-sm focus:outline-none ${
-                  esOscuro
-                    ? "bg-slate-900 border-slate-700 text-white"
-                    : "bg-white border-slate-200 text-slate-800"
-                }`}
-              />
-              <button
-                type="submit"
-                disabled={
-                  guardandoCategoriaAdmin || !nuevaCategoriaAdmin.trim()
-                }
-                className={`rounded-xl px-4 py-2 text-xs font-bold shadow-xs disabled:opacity-50 ${acentoActual.botonPrimario}`}
-              >
-                + Agregar
-              </button>
-            </div>
-          </form>
-
-          {categoriaAEditarClave && (
-            <form
-              onSubmit={manejarModificarCategoriaAdmin}
-              className={`rounded-2xl border p-4 space-y-2.5 ${superficieSub}`}
-            >
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-extrabold uppercase tracking-wider opacity-80">
-                  Modificar categoría seleccionada
-                </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCategoriaAEditarClave("");
-                    setNombreEditadoCategoriaAdmin("");
-                  }}
-                  className="text-xs underline opacity-75 hover:opacity-100"
-                >
-                  Cancelar edición
-                </button>
-              </div>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={nombreEditadoCategoriaAdmin}
-                  onChange={(e) =>
-                    setNombreEditadoCategoriaAdmin(e.target.value)
-                  }
-                  placeholder="Nuevo nombre de la categoría"
-                  className={`flex-1 rounded-xl border px-3.5 py-2 text-sm focus:outline-none ${
-                    esOscuro
-                      ? "bg-slate-900 border-slate-700 text-white"
-                      : "bg-white border-slate-200 text-slate-800"
-                  }`}
-                />
-                <button
-                  type="submit"
-                  disabled={
-                    guardandoCategoriaAdmin ||
-                    !nombreEditadoCategoriaAdmin.trim()
-                  }
-                  className="rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 text-xs font-bold shadow-xs disabled:opacity-50"
-                >
-                  Guardar cambio
-                </button>
-              </div>
-            </form>
-          )}
-
-          {mensajeAdminCategorias && (
-            <p className="text-xs font-bold rounded-xl border px-3 py-2 bg-blue-500/10 border-blue-500/30 text-blue-400">
-              {mensajeAdminCategorias}
-            </p>
-          )}
-
-          <div className="space-y-2">
-            <p className="text-xs font-bold opacity-75">
-              Tocá ✎ para modificar o ✕ para eliminar una categoría:
-            </p>
-            <div className="flex flex-wrap gap-1.5 max-h-64 overflow-y-auto p-1">
-              {categoriasDisponibles.map((cat) => {
-                const clave = claveCategoria(cat);
-                const enEdicion = categoriaAEditarClave === clave;
-                return (
-                  <div
-                    key={cat}
-                    className={`inline-flex items-center rounded-xl border text-xs font-bold overflow-hidden ${
-                      enEdicion
-                        ? acentoActual.bordeActivo
-                        : esOscuro
-                          ? "bg-slate-800 border-slate-700 text-slate-200"
-                          : "bg-slate-50 border-slate-200 text-slate-700"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMensajeAdminCategorias("");
-                        setCategoriaAEditarClave(clave);
-                        setNombreEditadoCategoriaAdmin(cat);
-                      }}
-                      className="px-2.5 py-1.5 hover:bg-purple-500/15 transition-colors"
-                      title={`Modificar "${cat}"`}
-                    >
-                      ✎ {cat}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={guardandoCategoriaAdmin}
-                      onClick={() => manejarEliminarCategoriaAdmin(cat)}
-                      className="px-2.5 py-1.5 border-l border-slate-400/20 text-rose-400 hover:bg-rose-500/20 disabled:opacity-40 transition-colors"
-                      title={`Eliminar "${cat}"`}
-                    >
-                      ✕
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </div>
+      <ModalCategoriasAdmin
+        esOscuro={esOscuro}
+        acentoActual={acentoActual}
+        superficieSub={superficieSub}
+        categoriasDisponibles={categoriasDisponibles}
+        nuevaCategoriaAdmin={nuevaCategoriaAdmin}
+        categoriaAEditarClave={categoriaAEditarClave}
+        nombreEditadoCategoriaAdmin={nombreEditadoCategoriaAdmin}
+        guardandoCategoriaAdmin={guardandoCategoriaAdmin}
+        mensajeAdminCategorias={mensajeAdminCategorias}
+        onCambiarNuevaCategoria={setNuevaCategoriaAdmin}
+        onCambiarNombreEditado={setNombreEditadoCategoriaAdmin}
+        onSeleccionarParaEditar={(clave, cat) => {
+          setMensajeAdminCategorias("");
+          setCategoriaAEditarClave(clave);
+          setNombreEditadoCategoriaAdmin(cat);
+        }}
+        onCancelarEdicion={() => {
+          setCategoriaAEditarClave("");
+          setNombreEditadoCategoriaAdmin("");
+        }}
+        onCerrar={() => {
+          setMostrarGestorCategoriasAdmin(false);
+          setCategoriaAEditarClave("");
+          setNombreEditadoCategoriaAdmin("");
+          setMensajeAdminCategorias("");
+        }}
+        onAgregar={manejarAgregarCategoriaAdmin}
+        onModificar={manejarModificarCategoriaAdmin}
+        onEliminar={manejarEliminarCategoriaAdmin}
+      />
     );
 
   const modalConfiguracion = panelConfigAbierto && (
-    <div className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-4">
-      <div
-        className={`w-full max-w-lg rounded-3xl border shadow-2xl p-6 space-y-5 max-h-[90vh] overflow-y-auto ${
-          esOscuro
-            ? "bg-slate-900 border-slate-700 text-slate-100"
-            : "bg-white border-purple-100 text-slate-800"
-        }`}
-      >
-        <div className="flex items-start justify-between gap-3 border-b border-slate-200/20 pb-4">
-          <div>
-            <p
-              className={`text-xs font-extrabold uppercase tracking-wider ${
-                esOscuro
-                  ? acentoActual.textoAcentoOscuro
-                  : acentoActual.textoAcentoClaro
-              }`}
-            >
-              {esAdminActivo
-                ? "Perfil Administrador"
-                : emailKeyActual
-                  ? `Independiente para ${emailKeyActual}`
-                  : "Preferencias de tu perfil"}
-            </p>
-            <h2 className="text-xl font-extrabold mt-0.5">
-              Configuración y Personalización
-            </h2>
-            <p className="text-xs opacity-70 mt-0.5">
-              Estos ajustes son propios de tu cuenta y no cambian la pantalla de
-              la otra persona.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setPanelConfigAbierto(false)}
-            className="rounded-xl px-2.5 py-1.5 text-xs font-bold opacity-70 hover:opacity-100 border border-slate-300/30"
-          >
-            ✕
-          </button>
-        </div>
-
-        <form onSubmit={manejarGuardarConfiguracion} className="space-y-5">
-          {!esAdminActivo && (
-            <div className="space-y-3">
-              <h3 className="text-xs font-extrabold uppercase tracking-wider opacity-75">
-                Identidad y perfil
-              </h3>
-
-              <div className="flex items-center gap-3.5">
-                <AvatarJugador
-                  nombre={apodoDraft || "Jugador"}
-                  avatarUrl={avatarUrlDraft}
-                  simbolo={obtenerSimboloIcono(iconoDraft)}
-                  color={colorIdentDraft}
-                  estilosColor={COLORES_ACENTO[colorIdentDraft]}
-                  oscuro={esOscuro}
-                  tamano="lg"
-                />
-                <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">
-                      Apodo
-                    </label>
-                    <input
-                      type="text"
-                      value={apodoDraft}
-                      onChange={(e) => setApodoDraft(e.target.value)}
-                      maxLength={24}
-                      className={`w-full rounded-xl border px-3 py-2 text-sm focus:outline-none ${
-                        esOscuro
-                          ? "bg-slate-800 border-slate-700 text-white"
-                          : "bg-slate-50 border-slate-200 text-slate-800"
-                      }`}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">
-                      URL de avatar (opcional)
-                    </label>
-                    <input
-                      type="text"
-                      value={avatarUrlDraft}
-                      onChange={(e) => setAvatarUrlDraft(e.target.value)}
-                      placeholder="https://..."
-                      className={`w-full rounded-xl border px-3 py-2 text-sm focus:outline-none ${
-                        esOscuro
-                          ? "bg-slate-800 border-slate-700 text-white"
-                          : "bg-slate-50 border-slate-200 text-slate-800"
-                      }`}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <span className="block text-xs font-semibold mb-1.5">
-                    Ícono
-                  </span>
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {ICONOS_JUGADOR.map((ic) => {
-                      const sel = iconoDraft === ic.id;
-                      return (
-                        <button
-                          key={ic.id}
-                          type="button"
-                          onClick={() => setIconoDraft(ic.id)}
-                          className={`rounded-xl border py-2 text-center transition-all ${
-                            sel
-                              ? COLORES_ACENTO[colorPrincipalDraft].bordeActivo
-                              : esOscuro
-                                ? "border-slate-700 bg-slate-800/60"
-                                : "border-slate-200 bg-slate-50/70"
-                          }`}
-                        >
-                          <span className="text-base">{ic.simbolo}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div>
-                  <span className="block text-xs font-semibold mb-1.5">
-                    Color identificativo
-                  </span>
-                  <div className="flex items-center gap-2 pt-1">
-                    {(
-                      [
-                        "azul",
-                        "verde",
-                        "celeste",
-                        "violeta",
-                        "rosa",
-                      ] as ColorAcentoId[]
-                    ).map((colId) => {
-                      const sel = colorIdentDraft === colId;
-                      return (
-                        <button
-                          key={colId}
-                          type="button"
-                          title={COLORES_ACENTO[colId].etiqueta}
-                          onClick={() => setColorIdentDraft(colId)}
-                          className={`w-7 h-7 rounded-full ${COLORES_ACENTO[colId].swatch} transition-transform ${
-                            sel
-                              ? "scale-115 ring-2 ring-offset-2 ring-amber-400"
-                              : "opacity-80 hover:opacity-100"
-                          }`}
-                        />
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div className="space-y-3 border-t border-slate-200/20 pt-4">
-            <h3 className="text-xs font-extrabold uppercase tracking-wider opacity-75">
-              Apariencia de tu interfaz
-            </h3>
-
-            <div>
-              <span className="block text-xs font-semibold mb-1.5">
-                Modo de tema
-              </span>
-              <div className="grid grid-cols-2 gap-2.5">
-                {(
-                  [
-                    ["claro", "☀️ Modo Claro"],
-                    ["oscuro", "🌙 Modo Oscuro"],
-                  ] as Array<[ModoTema, string]>
-                ).map(([idTema, labelTema]) => {
-                  const sel = temaDraft === idTema;
-                  return (
-                    <button
-                      key={idTema}
-                      type="button"
-                      onClick={() => setTemaDraft(idTema)}
-                      className={`rounded-2xl border py-2.5 px-3 text-xs font-bold transition-all ${
-                        sel
-                          ? COLORES_ACENTO[colorPrincipalDraft].bordeActivo
-                          : esOscuro
-                            ? "border-slate-700 bg-slate-800/60"
-                            : "border-slate-200 bg-slate-50/70"
-                      }`}
-                    >
-                      {labelTema}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div>
-              <span className="block text-xs font-semibold mb-1.5">
-                Color principal
-              </span>
-              <div className="grid grid-cols-5 gap-2">
-                {(
-                  [
-                    "azul",
-                    "verde",
-                    "celeste",
-                    "violeta",
-                    "rosa",
-                  ] as ColorAcentoId[]
-                ).map((colId) => {
-                  const info = COLORES_ACENTO[colId];
-                  const sel = colorPrincipalDraft === colId;
-                  return (
-                    <button
-                      key={colId}
-                      type="button"
-                      onClick={() => setColorPrincipalDraft(colId)}
-                      className={`rounded-2xl border py-2 px-2 flex flex-col items-center gap-1 text-[11px] font-bold transition-all ${
-                        sel
-                          ? info.bordeActivo
-                          : esOscuro
-                            ? "border-slate-700 bg-slate-800/60"
-                            : "border-slate-200 bg-slate-50/70"
-                      }`}
-                    >
-                      <span className={`w-4 h-4 rounded-full ${info.swatch}`} />
-                      <span>{info.etiqueta}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div>
-              <span className="block text-xs font-semibold mb-1.5">
-                Tamaño de texto
-              </span>
-              <div className="grid grid-cols-3 gap-2">
-                {(
-                  [
-                    ["pequena", "Pequeño"],
-                    ["normal", "Normal"],
-                    ["grande", "Grande"],
-                  ] as Array<[TamanoFuente, string]>
-                ).map(([tamId, labelTam]) => {
-                  const sel = tamanoFuenteDraft === tamId;
-                  return (
-                    <button
-                      key={tamId}
-                      type="button"
-                      onClick={() => setTamanoFuenteDraft(tamId)}
-                      className={`rounded-xl border py-2 text-xs font-bold transition-all ${
-                        sel
-                          ? COLORES_ACENTO[colorPrincipalDraft].bordeActivo
-                          : esOscuro
-                            ? "border-slate-700 bg-slate-800/60"
-                            : "border-slate-200 bg-slate-50/70"
-                      }`}
-                    >
-                      {labelTam}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {errorPerfil && (
-            <p className="text-xs text-rose-500 bg-rose-500/10 border border-rose-500/30 rounded-xl px-3 py-2">
-              {errorPerfil}
-            </p>
-          )}
-
-          {mensajeGuardadoConfig && (
-            <p className="text-xs font-bold text-emerald-500 bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-3 py-2">
-              {mensajeGuardadoConfig}
-            </p>
-          )}
-
-          <div className="flex items-center justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setPanelConfigAbierto(false)}
-              className="rounded-xl border border-slate-300/30 px-4 py-2 text-xs font-bold opacity-80 hover:opacity-100"
-            >
-              Cerrar
-            </button>
-            <button
-              type="submit"
-              disabled={guardandoPerfil}
-              className={`rounded-xl px-5 py-2 text-xs font-bold shadow-sm disabled:opacity-50 ${
-                COLORES_ACENTO[colorPrincipalDraft].botonPrimario
-              }`}
-            >
-              {guardandoPerfil ? "Guardando..." : "Guardar cambios"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+    <ModalConfiguracion
+      esOscuro={esOscuro}
+      esAdminActivo={esAdminActivo}
+      emailKeyActual={emailKeyActual}
+      acentoActual={acentoActual}
+      coloresAcento={COLORES_ACENTO}
+      apodoDraft={apodoDraft}
+      avatarUrlDraft={avatarUrlDraft}
+      iconoDraft={iconoDraft}
+      colorIdentDraft={colorIdentDraft}
+      colorPrincipalDraft={colorPrincipalDraft}
+      temaDraft={temaDraft}
+      tamanoFuenteDraft={tamanoFuenteDraft}
+      errorPerfil={errorPerfil}
+      mensajeGuardadoConfig={mensajeGuardadoConfig}
+      guardandoPerfil={guardandoPerfil}
+      onCambiarApodo={setApodoDraft}
+      onCambiarAvatarUrl={setAvatarUrlDraft}
+      onCambiarIcono={setIconoDraft}
+      onCambiarColorIdent={setColorIdentDraft}
+      onCambiarTema={setTemaDraft}
+      onCambiarColorPrincipal={setColorPrincipalDraft}
+      onCambiarTamanoFuente={setTamanoFuenteDraft}
+      onCerrar={() => setPanelConfigAbierto(false)}
+      onGuardar={manejarGuardarConfiguracion}
+    />
   );
 
   // 1. Pantalla de inicio
   if (!tieneUsuarioSeleccionado) {
     return (
-      <main
-        className={`min-h-screen ${fondoApp} ${claseTamanoBase} flex items-center justify-center p-4 sm:p-6`}
-      >
-        <div
-          className={`w-full max-w-md rounded-3xl border shadow-xl p-7 sm:p-8 text-center space-y-6 ${superficieCard}`}
-        >
-          <div className="mx-auto w-20 h-20 rounded-3xl border border-purple-200/70 bg-gradient-to-br from-purple-100 via-pink-50 to-sky-100 flex items-center justify-center shadow-xs">
-            <span className="text-3xl leading-none select-none">🎮</span>
-          </div>
-
-          <div className="space-y-2">
-            <h1
-              className={`text-3xl font-extrabold tracking-tight ${
-                esOscuro
-                  ? acentoActual.textoAcentoOscuro
-                  : acentoActual.textoAcentoClaro
-              }`}
-            >
-              Gaming With Our Memories ♥
-            </h1>
-            <p className="text-sm opacity-75 leading-relaxed">
-              Un espacio gamer y romántico para registrar partidas, puntuar
-              juegos, compartir opiniones y guardar sus mejores recuerdos.
-            </p>
-          </div>
-
-          <div className="space-y-4 pt-1">
-            <button
-              type="button"
-              disabled={iniciandoGoogle || !authListo}
-              onClick={() => manejarContinuarConGoogle(false)}
-              className={`w-full flex items-center justify-center gap-3 rounded-2xl px-5 py-3.5 text-sm font-bold shadow-xs transition-all disabled:opacity-60 ${acentoActual.botonPrimario}`}
-            >
-              <span className="w-6 h-6 rounded-full bg-white text-slate-900 text-xs font-extrabold flex items-center justify-center">
-                G
-              </span>
-              <span>
-                {iniciandoGoogle
-                  ? "Conectando con Google..."
-                  : "Continuar con Google"}
-              </span>
-            </button>
-
-            <form
-              onSubmit={manejarSubmitCorreo}
-              className={`rounded-2xl border p-3.5 space-y-2.5 text-left ${superficieSub}`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold">
-                  {modoAuthCorreo === "login"
-                    ? "Correo y contraseña"
-                    : "Crear cuenta con correo"}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setErrorAuth("");
-                    setModoAuthCorreo((prev) =>
-                      prev === "login" ? "registro" : "login",
-                    );
-                  }}
-                  className={`text-xs font-bold underline ${
-                    esOscuro
-                      ? acentoActual.textoAcentoOscuro
-                      : acentoActual.textoAcentoClaro
-                  }`}
-                >
-                  {modoAuthCorreo === "login"
-                    ? "Crear cuenta"
-                    : "Ya tengo cuenta"}
-                </button>
-              </div>
-
-              {modoAuthCorreo === "registro" && (
-                <input
-                  type="text"
-                  value={apodoRegistroCorreo}
-                  onChange={(e) => setApodoRegistroCorreo(e.target.value)}
-                  placeholder="Tu apodo (opcional)"
-                  maxLength={24}
-                  className={`w-full rounded-xl border px-3.5 py-2 text-sm focus:outline-none ${
-                    esOscuro
-                      ? "bg-slate-900 border-slate-700 text-white"
-                      : "bg-white border-slate-200 text-slate-800"
-                  }`}
-                />
-              )}
-
-              <input
-                type="email"
-                value={emailCorreo}
-                onChange={(e) => setEmailCorreo(e.target.value)}
-                placeholder="correo@ejemplo.com"
-                className={`w-full rounded-xl border px-3.5 py-2 text-sm focus:outline-none ${
-                  esOscuro
-                    ? "bg-slate-900 border-slate-700 text-white"
-                    : "bg-white border-slate-200 text-slate-800"
-                }`}
-              />
-
-              <input
-                type="password"
-                value={passwordCorreo}
-                onChange={(e) => setPasswordCorreo(e.target.value)}
-                placeholder="Contraseña (mín. 6 caracteres)"
-                className={`w-full rounded-xl border px-3.5 py-2 text-sm focus:outline-none ${
-                  esOscuro
-                    ? "bg-slate-900 border-slate-700 text-white"
-                    : "bg-white border-slate-200 text-slate-800"
-                }`}
-              />
-
-              <button
-                type="submit"
-                disabled={enviandoCorreo || !authListo}
-                className="w-full rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-xs transition-all"
-              >
-                {enviandoCorreo
-                  ? "Procesando..."
-                  : modoAuthCorreo === "login"
-                    ? "Iniciar sesión con correo"
-                    : "Registrar y entrar"}
-              </button>
-            </form>
-
-            <div className="flex items-center gap-3 text-[11px] font-semibold tracking-wider opacity-50 uppercase">
-              <span className="h-px flex-1 bg-current opacity-30" />
-              <span>O EXPLORA SIN CUENTA</span>
-              <span className="h-px flex-1 bg-current opacity-30" />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setErrorAuth("");
-                  setEsAdminActivo(false);
-                  setSalaActiva(null);
-                  setIntegranteActivo("Usuario 1");
-                  setModoDemoActivo(true);
-                }}
-                className="rounded-2xl bg-gradient-to-r from-pink-500 to-rose-500 hover:brightness-105 px-4 py-3 text-xs sm:text-sm font-bold text-white shadow-xs transition-all"
-              >
-                ♥ Usuario 1
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setErrorAuth("");
-                  setEsAdminActivo(false);
-                  setSalaActiva(null);
-                  setIntegranteActivo("Usuario 2");
-                  setModoDemoActivo(true);
-                }}
-                className="rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:brightness-105 px-4 py-3 text-xs sm:text-sm font-bold text-white shadow-xs transition-all"
-              >
-                ★ Usuario 2
-              </button>
-            </div>
-
-            <div className="pt-3 border-t border-slate-200/30">
-              {!mostrarInputAdmin ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setErrorAuth("");
-                    setMostrarInputAdmin(true);
-                  }}
-                  className={`w-full rounded-2xl border px-4 py-2.5 text-xs font-bold transition-all ${superficieSub} opacity-80 hover:opacity-100`}
-                >
-                  🛡️ Administrador
-                </button>
-              ) : (
-                <form
-                  onSubmit={manejarIngresarAdmin}
-                  className="space-y-2.5 text-left"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold opacity-85">
-                      🛡️ Acceso Administrador
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMostrarInputAdmin(false);
-                        setClaveAdminIngresada("");
-                        setVerClaveAdmin(false);
-                        setErrorAuth("");
-                      }}
-                      className="text-xs font-semibold opacity-70 hover:opacity-100"
-                    >
-                      Cancelar
-                    </button>
-                  </div>
-
-                  <div className="flex gap-1.5">
-                    <input
-                      type={verClaveAdmin ? "text" : "password"}
-                      value={claveAdminIngresada}
-                      onChange={(e) => setClaveAdminIngresada(e.target.value)}
-                      placeholder="Ingresá la contraseña"
-                      autoFocus
-                      className={`flex-1 rounded-xl border px-3.5 py-2 text-sm focus:outline-none ${
-                        esOscuro
-                          ? "bg-slate-800 border-slate-700 text-white"
-                          : "bg-slate-50 border-slate-200 text-slate-800"
-                      }`}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setVerClaveAdmin((prev) => !prev)}
-                      className={`px-3 py-2 rounded-xl border text-xs font-semibold ${superficieSub}`}
-                    >
-                      {verClaveAdmin ? "Ocultar" : "Ver"}
-                    </button>
-                  </div>
-
-                  <button
-                    type="submit"
-                    className="w-full rounded-xl bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition-all"
-                  >
-                    Entrar como Administrador
-                  </button>
-                </form>
-              )}
-            </div>
-          </div>
-
-          {errorAuth && (
-            <p className="text-xs text-rose-500 bg-rose-500/10 border border-rose-500/30 rounded-xl px-3 py-2">
-              {errorAuth}
-            </p>
-          )}
-        </div>
-      </main>
+      <PantallaInicio
+        fondoApp={fondoApp}
+        claseTamanoBase={claseTamanoBase}
+        superficieCard={superficieCard}
+        superficieSub={superficieSub}
+        esOscuro={esOscuro}
+        acentoActual={acentoActual}
+        iniciandoGoogle={iniciandoGoogle}
+        authListo={authListo}
+        modoAuthCorreo={modoAuthCorreo}
+        apodoRegistroCorreo={apodoRegistroCorreo}
+        emailCorreo={emailCorreo}
+        passwordCorreo={passwordCorreo}
+        enviandoCorreo={enviandoCorreo}
+        mostrarInputAdmin={mostrarInputAdmin}
+        claveAdminIngresada={claveAdminIngresada}
+        verClaveAdmin={verClaveAdmin}
+        errorAuth={errorAuth}
+        onContinuarConGoogle={() => manejarContinuarConGoogle(false)}
+        onCambiarModoAuthCorreo={() => {
+          setErrorAuth("");
+          setModoAuthCorreo((prev) =>
+            prev === "login" ? "registro" : "login",
+          );
+        }}
+        onCambiarApodoRegistro={setApodoRegistroCorreo}
+        onCambiarEmailCorreo={setEmailCorreo}
+        onCambiarPasswordCorreo={setPasswordCorreo}
+        onSubmitCorreo={manejarSubmitCorreo}
+        onEntrarDemo={(integrante) => {
+          setErrorAuth("");
+          setEsAdminActivo(false);
+          setSalaActiva(null);
+          setIntegranteActivo(integrante);
+          setModoDemoActivo(true);
+        }}
+        onAbrirInputAdmin={() => {
+          setErrorAuth("");
+          setMostrarInputAdmin(true);
+        }}
+        onCancelarInputAdmin={() => {
+          setMostrarInputAdmin(false);
+          setClaveAdminIngresada("");
+          setVerClaveAdmin(false);
+          setErrorAuth("");
+        }}
+        onCambiarClaveAdmin={setClaveAdminIngresada}
+        onAlternarVerClaveAdmin={() => setVerClaveAdmin((prev) => !prev)}
+        onIngresarAdmin={manejarIngresarAdmin}
+      />
     );
   }
 
   // 2. Pantalla de Salas
   if (!salaActiva) {
     return (
-      <main
-        className={`min-h-screen ${fondoApp} ${claseTamanoBase} p-3 sm:p-8 flex items-center justify-center`}
-      >
-        {modalConfiguracion}
-        {modalCategoriasAdmin}
-
-        <div
-          className={`w-full max-w-4xl rounded-3xl border shadow-sm p-4 sm:p-8 space-y-5 sm:space-y-6 ${superficieCard}`}
-        >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/20 pb-5">
-            <div className="flex items-start sm:items-center gap-3 sm:gap-3.5 min-w-0">
-              <AvatarJugador
-                nombre={nombreUsuarioActual}
-                avatarUrl={avatarUsuarioActual}
-                simbolo={simboloUsuarioActual}
-                color={colorIdentUsuarioActual}
-                estilosColor={COLORES_ACENTO[colorIdentUsuarioActual]}
-                oscuro={esOscuro}
-                tamano="lg"
-              />
-              <div className="min-w-0 flex-1">
-                <p
-                  className={`text-[11px] sm:text-xs font-extrabold uppercase tracking-wider truncate ${
-                    esOscuro
-                      ? acentoActual.textoAcentoOscuro
-                      : acentoActual.textoAcentoClaro
-                  }`}
-                >
-                  Gaming With Our Memories · Salas Compartidas
-                </p>
-                <h1 className="text-xl sm:text-3xl font-extrabold leading-tight mt-0.5">
-                  {esAdminActivo
-                    ? "Panel de Administración de Salas"
-                    : "Creá o unite a una sala"}
-                </h1>
-                <p className="text-xs opacity-75 mt-1 leading-relaxed">
-                  {simboloUsuarioActual} {nombreUsuarioActual}
-                  {esAdminActivo
-                    ? " · Control total de salas y categorías"
-                    : ` · Tema: ${preferenciasActivas.tema} · Color: ${acentoActual.etiqueta}`}
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:flex-wrap w-full sm:w-auto">
-              {esAdminActivo && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMensajeAdminCategorias("");
-                    setMostrarGestorCategoriasAdmin(true);
-                  }}
-                  className="col-span-2 sm:col-span-1 px-3.5 py-2 sm:py-1.5 rounded-xl text-xs font-bold border border-blue-400/50 bg-blue-500/15 text-blue-300 hover:bg-blue-500/25 transition-colors cursor-pointer text-center"
-                >
-                  🏷️ Categorías ({categoriasDisponibles.length})
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={abrirPanelConfiguracion}
-                className="px-3.5 py-2 sm:py-1.5 rounded-xl text-xs font-bold border border-purple-300/40 bg-purple-500/10 hover:bg-purple-500/20 transition-colors cursor-pointer text-center"
-              >
-                ⚙️ Configuración
-              </button>
-              {usuarioGoogle && (
-                <button
-                  type="button"
-                  onClick={() => manejarContinuarConGoogle(true)}
-                  className="px-3.5 py-2 sm:py-1.5 rounded-xl text-xs font-semibold border border-slate-300/30 hover:bg-slate-500/10 transition-colors cursor-pointer text-center"
-                >
-                  Cambiar cuenta
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={cargarSalasDisponibles}
-                className="px-3.5 py-2 sm:py-1.5 rounded-xl text-xs font-semibold border border-slate-300/30 hover:bg-slate-500/10 transition-colors cursor-pointer text-center"
-              >
-                Actualizar salas
-              </button>
-              <button
-                type="button"
-                onClick={manejarSalirAlInicio}
-                className="px-3.5 py-2 sm:py-1.5 rounded-xl text-xs font-semibold border border-slate-300/30 opacity-80 hover:opacity-100 hover:bg-slate-500/10 transition-all cursor-pointer text-center"
-              >
-                Inicio
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
-            <form
-              onSubmit={manejarCrearSala}
-              className={`rounded-2xl border p-4 sm:p-5 space-y-4 ${superficieSub}`}
-            >
-              <div>
-                <h2 className="text-base sm:text-lg font-bold">
-                  Crear una sala nueva
-                </h2>
-                <p className="text-xs opacity-70 mt-0.5 leading-relaxed">
-                  Armá un espacio propio y compartí el nombre y clave.
-                </p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold mb-1.5">
-                  Nombre de la sala
-                </label>
-                <input
-                  type="text"
-                  value={nombreNuevaSala}
-                  onChange={(e) => setNombreNuevaSala(e.target.value)}
-                  placeholder="Ej: Nuestras tardes de Roblox"
-                  className={`w-full min-w-0 rounded-xl border px-3.5 py-2.5 sm:py-2 text-sm focus:outline-none transition-colors ${
-                    esOscuro
-                      ? "bg-slate-900 border-slate-700 text-white"
-                      : "bg-white border-slate-200 text-slate-800"
-                  }`}
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold mb-1.5">
-                  Contraseña de la sala
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={contrasenaNuevaSala}
-                    onChange={(e) => setContrasenaNuevaSala(e.target.value)}
-                    placeholder="Contraseña o Generar clave"
-                    className={`flex-1 min-w-0 rounded-xl border px-3.5 py-2.5 sm:py-2 text-sm font-mono focus:outline-none transition-colors ${
-                      esOscuro
-                        ? "bg-slate-900 border-slate-700 text-white"
-                        : "bg-white border-slate-200 text-slate-800"
-                    }`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setContrasenaNuevaSala(generarContrasenaAleatoria())
-                    }
-                    className={`px-3.5 py-2.5 sm:py-2 rounded-xl border text-xs font-bold shrink-0 cursor-pointer transition-all ${
-                      esOscuro
-                        ? COLORES_ACENTO[preferenciasActivas.colorPrincipal]
-                            .pillOscuro
-                        : COLORES_ACENTO[preferenciasActivas.colorPrincipal]
-                            .pillClaro
-                    }`}
-                  >
-                    Generar clave
-                  </button>
-                </div>
-              </div>
-
-              {errorCrearSala && (
-                <p className="text-xs text-rose-500 bg-rose-500/10 border border-rose-500/30 rounded-xl px-3 py-2">
-                  {errorCrearSala}
-                </p>
-              )}
-
-              <button
-                type="submit"
-                disabled={creandoSala}
-                className={`w-full rounded-xl px-4 py-3 sm:py-2.5 min-h-[44px] text-sm font-bold shadow-xs transition-all disabled:opacity-50 cursor-pointer ${acentoActual.botonPrimario}`}
-              >
-                {creandoSala ? "Creando sala..." : "Crear y entrar a la sala"}
-              </button>
-            </form>
-
-            <form
-              onSubmit={manejarUnirseASala}
-              className={`rounded-2xl border p-5 space-y-4 ${superficieSub}`}
-            >
-              <div>
-                <h2 className="text-lg font-bold">Unirse a una sala</h2>
-                <p className="text-xs opacity-70 mt-0.5">
-                  Ingresá el nombre de la sala y su contraseña para entrar.
-                </p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold mb-1">
-                  Nombre de la sala
-                </label>
-                <input
-                  type="text"
-                  value={nombreUnirseSala}
-                  onChange={(e) => setNombreUnirseSala(e.target.value)}
-                  placeholder="Nombre exacto de la sala"
-                  className={`w-full rounded-xl border px-3.5 py-2 text-sm focus:outline-none ${
-                    esOscuro
-                      ? "bg-slate-900 border-slate-700 text-white"
-                      : "bg-white border-slate-200 text-slate-800"
-                  }`}
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold mb-1">
-                  Contraseña de la sala
-                </label>
-                <div className="flex gap-1.5">
-                  <input
-                    type={verClaveUnirseSala ? "text" : "password"}
-                    value={contrasenaUnirseSala}
-                    onChange={(e) => setContrasenaUnirseSala(e.target.value)}
-                    placeholder="Ingresá la contraseña"
-                    className={`flex-1 rounded-xl border px-3.5 py-2 text-sm focus:outline-none ${
-                      esOscuro
-                        ? "bg-slate-900 border-slate-700 text-white"
-                        : "bg-white border-slate-200 text-slate-800"
-                    }`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setVerClaveUnirseSala((prev) => !prev)}
-                    className={`px-3 py-2 rounded-xl border text-xs font-semibold shrink-0 ${
-                      esOscuro
-                        ? "bg-slate-900 border-slate-700 text-slate-200"
-                        : "bg-white border-slate-200 text-slate-700"
-                    }`}
-                  >
-                    {verClaveUnirseSala ? "Ocultar" : "Ver"}
-                  </button>
-                </div>
-              </div>
-
-              {errorUnirseSala && (
-                <p className="text-xs text-rose-500 bg-rose-500/10 border border-rose-500/30 rounded-xl px-3 py-2">
-                  {errorUnirseSala}
-                </p>
-              )}
-
-              <button
-                type="submit"
-                disabled={uniendoSala}
-                className="w-full rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-4 py-2.5 text-sm font-bold text-white shadow-xs transition-all"
-              >
-                {uniendoSala ? "Verificando..." : "Unirse a la sala"}
-              </button>
-            </form>
-          </div>
-
-          <section className="border-t border-slate-200/20 pt-5 space-y-3">
-            <h3 className="text-sm font-bold">
-              Salas ya creadas ({salasGuardadas.length})
-            </h3>
-
-            {cargandoSalas ? (
-              <p className="text-xs opacity-70">Cargando salas...</p>
-            ) : salasGuardadas.length === 0 ? (
-              <p className="text-xs opacity-70">
-                Todavía no hay salas creadas. Creá la primera arriba.
-              </p>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {salasGuardadas.map((sala) => {
-                  const creadorParsed = parsearEtiquetaConectado(
-                    sala.creadaPor || "Usuario",
-                  );
-                  const esMiSala = emailKeyActual
-                    ? Boolean(creadorParsed.emailKey) &&
-                      creadorParsed.emailKey === emailKeyActual
-                    : creadorParsed.apodo.trim().toLowerCase() ===
-                      nombreUsuarioActual.trim().toLowerCase();
-
-                  const puedeGestionarSala = esMiSala || esAdminActivo;
-
-                  return (
-                    <div
-                      key={sala.id}
-                      className={`rounded-2xl border p-4 flex items-center justify-between gap-3 ${superficieSub}`}
-                    >
-                      <div className="min-w-0">
-                        <p className="font-bold text-sm truncate">
-                          {sala.nombre}
-                        </p>
-                        <p className="text-xs opacity-75 flex items-center gap-1 mt-0.5 truncate">
-                          <span>Creada por:</span>
-                          <span>{creadorParsed.simbolo}</span>
-                          <span className="font-semibold">
-                            {creadorParsed.apodo}
-                          </span>
-                        </p>
-                        {puedeGestionarSala && (
-                          <p className="text-[11px] font-mono opacity-80 mt-0.5">
-                            Clave: {sala.contrasena}
-                          </p>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {puedeGestionarSala && (
-                          <>
-                            {confirmarEliminarSalaId === sala.id ? (
-                              <>
-                                <button
-                                  type="button"
-                                  disabled={eliminandoSalaId === sala.id}
-                                  onClick={() => manejarEliminarSala(sala)}
-                                  className="px-2.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-xs font-bold text-white"
-                                >
-                                  {eliminandoSalaId === sala.id
-                                    ? "Borrando..."
-                                    : "Confirmar"}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setConfirmarEliminarSalaId(null)
-                                  }
-                                  className="px-2 py-1.5 rounded-xl border border-slate-300/40 text-xs font-semibold"
-                                >
-                                  No
-                                </button>
-                              </>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setConfirmarEliminarSalaId(sala.id)
-                                }
-                                className="px-2.5 py-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-500 hover:bg-rose-500/20 text-xs font-semibold"
-                              >
-                                Eliminar
-                              </button>
-                            )}
-                          </>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (puedeGestionarSala) {
-                              setAvisoSala("");
-                              setPestana("juegos");
-                              setSalaActiva(sala);
-                            } else {
-                              setNombreUnirseSala(sala.nombre);
-                              setContrasenaUnirseSala("");
-                              setVerClaveUnirseSala(false);
-                              setErrorUnirseSala("");
-                            }
-                          }}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold ${acentoActual.botonPrimario}`}
-                        >
-                          {puedeGestionarSala ? "Entrar" : "Seleccionar"}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        </div>
-      </main>
+      <PantallaSalas
+        fondoApp={fondoApp}
+        claseTamanoBase={claseTamanoBase}
+        superficieCard={superficieCard}
+        superficieSub={superficieSub}
+        esOscuro={esOscuro}
+        acentoActual={acentoActual}
+        coloresAcento={COLORES_ACENTO}
+        preferenciasActivas={preferenciasActivas}
+        nombreUsuarioActual={nombreUsuarioActual}
+        avatarUsuarioActual={avatarUsuarioActual}
+        simboloUsuarioActual={simboloUsuarioActual}
+        colorIdentUsuarioActual={colorIdentUsuarioActual}
+        esAdminActivo={esAdminActivo}
+        hayUsuarioGoogle={Boolean(usuarioGoogle)}
+        categoriasDisponiblesCount={categoriasDisponibles.length}
+        modalConfiguracion={modalConfiguracion}
+        modalCategoriasAdmin={modalCategoriasAdmin}
+        nombreNuevaSala={nombreNuevaSala}
+        contrasenaNuevaSala={contrasenaNuevaSala}
+        creandoSala={creandoSala}
+        errorCrearSala={errorCrearSala}
+        nombreUnirseSala={nombreUnirseSala}
+        contrasenaUnirseSala={contrasenaUnirseSala}
+        verClaveUnirseSala={verClaveUnirseSala}
+        uniendoSala={uniendoSala}
+        errorUnirseSala={errorUnirseSala}
+        salasGuardadas={salasGuardadas}
+        cargandoSalas={cargandoSalas}
+        emailKeyActual={emailKeyActual}
+        confirmarEliminarSalaId={confirmarEliminarSalaId}
+        eliminandoSalaId={eliminandoSalaId}
+        onAbrirGestorCategorias={() => {
+          setMensajeAdminCategorias("");
+          setMostrarGestorCategoriasAdmin(true);
+        }}
+        onAbrirConfiguracion={abrirPanelConfiguracion}
+        onCambiarCuentaGoogle={() => manejarContinuarConGoogle(true)}
+        onCargarSalas={cargarSalasDisponibles}
+        onSalirAlInicio={manejarSalirAlInicio}
+        onCambiarNombreNuevaSala={setNombreNuevaSala}
+        onCambiarContrasenaNuevaSala={setContrasenaNuevaSala}
+        onCrearSala={manejarCrearSala}
+        onCambiarNombreUnirseSala={setNombreUnirseSala}
+        onCambiarContrasenaUnirseSala={setContrasenaUnirseSala}
+        onAlternarVerClaveUnirse={() => setVerClaveUnirseSala((prev) => !prev)}
+        onUnirseASala={manejarUnirseASala}
+        onConfirmarEliminarSala={setConfirmarEliminarSalaId}
+        onEliminarSala={manejarEliminarSala}
+        onEntrarASala={(sala) => {
+          setAvisoSala("");
+          setPestana("juegos");
+          setSalaActiva(sala);
+        }}
+        onSeleccionarSalaParaUnirse={(nombreSala) => {
+          setNombreUnirseSala(nombreSala);
+          setContrasenaUnirseSala("");
+          setVerClaveUnirseSala(false);
+          setErrorUnirseSala("");
+        }}
+      />
     );
   }
 
@@ -5376,7 +3940,9 @@ export default function HomePage() {
                                 : `${superficieSub} opacity-80`
                             }`}
                           >
-                            {logro.desbloqueado ? "✓ Completado" : "En progreso"}
+                            {logro.desbloqueado
+                              ? "✓ Completado"
+                              : "En progreso"}
                           </span>
                         </div>
 
@@ -5590,8 +4156,7 @@ export default function HomePage() {
                                   <span>{p.simbolo}</span> {p.jugador}
                                 </p>
                                 <p className="text-xs opacity-70">
-                                  {p.votos}{" "}
-                                  {p.votos === 1 ? "voto" : "votos"} ·{" "}
+                                  {p.votos} {p.votos === 1 ? "voto" : "votos"} ·{" "}
                                   {resenasJugador}{" "}
                                   {resenasJugador === 1 ? "reseña" : "reseñas"}
                                 </p>
@@ -6016,76 +4581,76 @@ export default function HomePage() {
                     : "lg:col-span-12 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5"
                 }
               >
-              {listaParaMostrar.map((item) => {
-                const promedio = calcularPromedioGrupal(item.calificaciones);
-                const seleccionado = juegoSeleccionadoId === item.id;
-                const imagenTarjeta = normalizarUrlSegura(item.imagenUrl);
-                const urlRobloxTarjeta = construirUrlRoblox(item.placeId);
+                {listaParaMostrar.map((item) => {
+                  const promedio = calcularPromedioGrupal(item.calificaciones);
+                  const seleccionado = juegoSeleccionadoId === item.id;
+                  const imagenTarjeta = normalizarUrlSegura(item.imagenUrl);
+                  const urlRobloxTarjeta = construirUrlRoblox(item.placeId);
 
-                return (
-                  <article
-                    key={item.id}
-                    onClick={() => seleccionarJuegoParaDetalle(item)}
-                    className={`rounded-3xl border shadow-xs hover:shadow-md transition-all cursor-pointer overflow-hidden flex flex-col ${superficieCard} ${
-                      seleccionado ? acentoActual.bordeActivo : ""
-                    }`}
-                  >
-                    <div className="relative h-44 w-full bg-slate-800/30 overflow-hidden">
-                      {imagenTarjeta ? (
-                        <img
-                          src={imagenTarjeta}
-                          alt={item.titulo}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-xs opacity-60">
-                          Sin portada
+                  return (
+                    <article
+                      key={item.id}
+                      onClick={() => seleccionarJuegoParaDetalle(item)}
+                      className={`rounded-3xl border shadow-xs hover:shadow-md transition-all cursor-pointer overflow-hidden flex flex-col ${superficieCard} ${
+                        seleccionado ? acentoActual.bordeActivo : ""
+                      }`}
+                    >
+                      <div className="relative h-44 w-full bg-slate-800/30 overflow-hidden">
+                        {imagenTarjeta ? (
+                          <img
+                            src={imagenTarjeta}
+                            alt={item.titulo}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-xs opacity-60">
+                            Sin portada
+                          </div>
+                        )}
+
+                        <div className="absolute top-3 right-3 flex items-center justify-end">
+                          <span
+                            className={`rounded-full px-2.5 py-1 text-xs font-extrabold backdrop-blur shadow-xs ${
+                              esOscuro
+                                ? "bg-slate-900/85 text-amber-300 border border-slate-700/70"
+                                : "bg-white/95 text-amber-600 border border-amber-200/80"
+                            }`}
+                          >
+                            ★{" "}
+                            {promedio !== null
+                              ? `${promedio} / 5`
+                              : "Sin puntaje"}
+                          </span>
                         </div>
-                      )}
-
-                      <div className="absolute top-3 right-3 flex items-center justify-end">
-                        <span
-                          className={`rounded-full px-2.5 py-1 text-xs font-extrabold backdrop-blur shadow-xs ${
-                            esOscuro
-                              ? "bg-slate-900/85 text-amber-300 border border-slate-700/70"
-                              : "bg-white/95 text-amber-600 border border-amber-200/80"
-                          }`}
-                        >
-                          ★{" "}
-                          {promedio !== null
-                            ? `${promedio} / 5`
-                            : "Sin puntaje"}
-                        </span>
                       </div>
-                    </div>
 
-                    <div className="p-4 flex-1 flex flex-col justify-between gap-3">
-                      <h3 className="text-base font-extrabold line-clamp-1">
-                        {item.titulo}
-                      </h3>
+                      <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                        <h3 className="text-base font-extrabold line-clamp-1">
+                          {item.titulo}
+                        </h3>
 
-                      {urlRobloxTarjeta ? (
-                        <a
-                          href={urlRobloxTarjeta}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          title="Abrir experiencia en Roblox"
-                          className="block w-full rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-2 text-center text-xs font-extrabold shadow-xs transition-colors"
-                        >
-                          ▶ Jugar
-                        </a>
-                      ) : (
-                        <span
-                          className={`block w-full rounded-2xl border px-3 py-2 text-center text-xs font-semibold opacity-70 ${superficieSub}`}
-                        >
-                          Tocá para ver detalle
-                        </span>
-                      )}
-                    </div>
-                  </article>
-                );
-              })}
+                        {urlRobloxTarjeta ? (
+                          <a
+                            href={urlRobloxTarjeta}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            title="Abrir experiencia en Roblox"
+                            className="block w-full rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-2 text-center text-xs font-extrabold shadow-xs transition-colors"
+                          >
+                            ▶ Jugar
+                          </a>
+                        ) : (
+                          <span
+                            className={`block w-full rounded-2xl border px-3 py-2 text-center text-xs font-semibold opacity-70 ${superficieSub}`}
+                          >
+                            Tocá para ver detalle
+                          </span>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
               </section>
             )}
 
@@ -6121,245 +4686,274 @@ export default function HomePage() {
                 </div>
 
                 <div className="p-5 space-y-3.5 lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain">
-                {normalizarUrlSegura(juegoDetalleActivo.imagenUrl) && (
-                  <img
-                    src={normalizarUrlSegura(juegoDetalleActivo.imagenUrl)}
-                    alt={juegoDetalleActivo.titulo}
-                    className="w-full h-36 sm:h-40 object-cover rounded-2xl"
-                  />
-                )}
-
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <h3 className="text-xl font-extrabold leading-tight">
-                      {juegoDetalleActivo.titulo}
-                    </h3>
-                    {separarCategorias(juegoDetalleActivo.genero).length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 mt-2">
-                        {separarCategorias(juegoDetalleActivo.genero).map(
-                          (cat) => (
-                            <span
-                              key={cat}
-                              className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold border ${superficieSub}`}
-                            >
-                              {cat}
-                            </span>
-                          ),
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {urlRobloxDetalle && (
-                    <a
-                      href={urlRobloxDetalle}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 text-xs font-extrabold shadow-xs shrink-0"
-                    >
-                      ▶ Abrir en Roblox
-                    </a>
-                  )}
-                </div>
-
-                {Object.values(juegoDetalleActivo.calificaciones).some(
-                  (c) => c.puntaje > 0 || c.opinion.trim().length > 0,
-                ) && (
-                  <div className="space-y-2">
-                    <p className="text-xs font-bold opacity-75">
-                      Calificaciones y opiniones en la sala
-                    </p>
-                    {Object.values(juegoDetalleActivo.calificaciones)
-                      .filter(
-                        (c) => c.puntaje > 0 || c.opinion.trim().length > 0,
-                      )
-                      .map((c) => (
-                        <div
-                          key={c.jugador}
-                          className={`rounded-2xl border p-3 text-xs space-y-1 ${superficieSub}`}
-                        >
-                          <div className="flex items-center justify-between font-bold">
-                            <span>
-                              {c.simbolo} {c.jugador}
-                            </span>
-                            <span className="text-amber-400">
-                              ★ {c.puntaje > 0 ? c.puntaje.toFixed(1) : "—"}
-                            </span>
-                          </div>
-                          {c.opinion.trim().length > 0 && (
-                            <p className="leading-relaxed opacity-90">
-                              {c.opinion}
-                            </p>
-                          )}
-                        </div>
-                      ))}
-                  </div>
-                )}
-
-                <div
-                  className={`rounded-2xl border p-3.5 space-y-3 ${superficieSub}`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold">
-                      Tu calificación ({nombreUsuarioActual})
-                    </span>
-                  </div>
-
-                  <SelectorEstrellas
-                    valor={
-                      puntajeMioDraft[juegoDetalleActivo.id] ??
-                      juegoDetalleActivo.calificaciones[nombreUsuarioActual]
-                        ?.puntaje ??
-                      0
-                    }
-                    onChange={(val) =>
-                      setPuntajeMioDraft((prev) => ({
-                        ...prev,
-                        [juegoDetalleActivo.id]: val,
-                      }))
-                    }
-                  />
-
-                  <div>
-                    <label className="block text-[11px] font-semibold mb-1">
-                      Tu opinión personal
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={
-                        opinionMiaDraft[juegoDetalleActivo.id] ??
-                        juegoDetalleActivo.calificaciones[nombreUsuarioActual]
-                          ?.opinion ??
-                        ""
-                      }
-                      onChange={(e) =>
-                        setOpinionMiaDraft((prev) => ({
-                          ...prev,
-                          [juegoDetalleActivo.id]: e.target.value,
-                        }))
-                      }
-                      placeholder="Escribí un recuerdo o reseña..."
-                      className={`w-full rounded-xl border px-3 py-2 text-xs focus:outline-none ${
-                        esOscuro
-                          ? "bg-slate-900 border-slate-700 text-white"
-                          : "bg-white border-slate-200 text-slate-800"
-                      }`}
+                  {normalizarUrlSegura(juegoDetalleActivo.imagenUrl) && (
+                    <img
+                      src={normalizarUrlSegura(juegoDetalleActivo.imagenUrl)}
+                      alt={juegoDetalleActivo.titulo}
+                      className="w-full h-36 sm:h-40 object-cover rounded-2xl"
                     />
-                  </div>
+                  )}
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <div className="relative" ref={selectorCatEditarRef}>
-                      <label className="block text-[11px] font-semibold mb-1">
-                        Categoría / género
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setMostrarDesplegableCategoriasEditar((prev) => !prev)
-                        }
-                        className={`w-full rounded-xl border px-2.5 py-1.5 text-xs text-left flex items-center justify-between gap-1.5 ${
-                          esOscuro
-                            ? "bg-slate-900 border-slate-700 text-white"
-                            : "bg-white border-slate-200 text-slate-800"
-                        }`}
-                      >
-                        <span className="truncate">
-                          {categoriasSeleccionadasEditarDetalle.length > 0
-                            ? unirCategoriasConBarras(
-                                categoriasSeleccionadasEditarDetalle,
-                              )
-                            : "Elegir categorías..."}
-                        </span>
-                        <span className="text-[10px] opacity-65 shrink-0">
-                          {mostrarDesplegableCategoriasEditar ? "▲" : "▼"}
-                        </span>
-                      </button>
-
-                      {mostrarDesplegableCategoriasEditar && (
-                        <div
-                          className={`absolute z-30 left-0 right-0 mt-1 rounded-2xl border p-2 shadow-xl space-y-2 ${
-                            esOscuro
-                              ? "bg-slate-900 border-slate-700 text-slate-100"
-                              : "bg-white border-purple-100 text-slate-800"
-                          }`}
-                        >
-                          <input
-                            type="text"
-                            value={filtroCategoriasEditar}
-                            onChange={(e) =>
-                              setFiltroCategoriasEditar(e.target.value)
-                            }
-                            placeholder="Filtrar..."
-                            className={`w-full rounded-lg px-2 py-1 border text-[11px] focus:outline-none ${
-                              esOscuro
-                                ? "bg-slate-800 border-slate-700 text-white"
-                                : "bg-slate-50 border-slate-200 text-slate-800"
-                            }`}
-                          />
-
-                          <div className="max-h-36 overflow-y-auto flex flex-wrap gap-1">
-                            {categoriasFiltradasEditar.map((cat) => {
-                              const activa =
-                                categoriasSeleccionadasEditarDetalle.some(
-                                  (c) =>
-                                    claveCategoria(c) === claveCategoria(cat),
-                                );
-                              return (
-                                <button
-                                  key={cat}
-                                  type="button"
-                                  onClick={() =>
-                                    alternarCategoriaEditar(
-                                      juegoDetalleActivo.id,
-                                      cat,
-                                    )
-                                  }
-                                  className={`rounded-lg px-2 py-0.5 text-[11px] font-bold border transition-all ${
-                                    activa
-                                      ? acentoActual.botonPrimario
-                                      : esOscuro
-                                        ? "bg-slate-800 border-slate-700 text-slate-200"
-                                        : "bg-slate-50 border-slate-200 text-slate-700"
-                                  }`}
-                                >
-                                  {activa ? `✓ ${cat}` : cat}
-                                </button>
-                              );
-                            })}
-                          </div>
-
-                          <div className="flex justify-end pt-1 border-t border-slate-200/20">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setMostrarDesplegableCategoriasEditar(false)
-                              }
-                              className="text-[11px] font-extrabold underline"
-                            >
-                              Listo
-                            </button>
-                          </div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="text-xl font-extrabold leading-tight">
+                        {juegoDetalleActivo.titulo}
+                      </h3>
+                      {separarCategorias(juegoDetalleActivo.genero).length >
+                        0 && (
+                        <div className="flex flex-wrap gap-1.5 mt-2">
+                          {separarCategorias(juegoDetalleActivo.genero).map(
+                            (cat) => (
+                              <span
+                                key={cat}
+                                className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold border ${superficieSub}`}
+                              >
+                                {cat}
+                              </span>
+                            ),
+                          )}
                         </div>
                       )}
                     </div>
 
+                    {urlRobloxDetalle && (
+                      <a
+                        href={urlRobloxDetalle}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 text-xs font-extrabold shadow-xs shrink-0"
+                      >
+                        ▶ Abrir en Roblox
+                      </a>
+                    )}
+                  </div>
+
+                  {Object.values(juegoDetalleActivo.calificaciones).some(
+                    (c) => c.puntaje > 0 || c.opinion.trim().length > 0,
+                  ) && (
+                    <div className="space-y-2">
+                      <p className="text-xs font-bold opacity-75">
+                        Calificaciones y opiniones en la sala
+                      </p>
+                      {Object.values(juegoDetalleActivo.calificaciones)
+                        .filter(
+                          (c) => c.puntaje > 0 || c.opinion.trim().length > 0,
+                        )
+                        .map((c) => (
+                          <div
+                            key={c.jugador}
+                            className={`rounded-2xl border p-3 text-xs space-y-1 ${superficieSub}`}
+                          >
+                            <div className="flex items-center justify-between font-bold">
+                              <span>
+                                {c.simbolo} {c.jugador}
+                              </span>
+                              <span className="text-amber-400">
+                                ★ {c.puntaje > 0 ? c.puntaje.toFixed(1) : "—"}
+                              </span>
+                            </div>
+                            {c.opinion.trim().length > 0 && (
+                              <p className="leading-relaxed opacity-90">
+                                {c.opinion}
+                              </p>
+                            )}
+                          </div>
+                        ))}
+                    </div>
+                  )}
+
+                  <div
+                    className={`rounded-2xl border p-3.5 space-y-3 ${superficieSub}`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold">
+                        Tu calificación ({nombreUsuarioActual})
+                      </span>
+                    </div>
+
+                    <SelectorEstrellas
+                      valor={
+                        puntajeMioDraft[juegoDetalleActivo.id] ??
+                        juegoDetalleActivo.calificaciones[nombreUsuarioActual]
+                          ?.puntaje ??
+                        0
+                      }
+                      onChange={(val) =>
+                        setPuntajeMioDraft((prev) => ({
+                          ...prev,
+                          [juegoDetalleActivo.id]: val,
+                        }))
+                      }
+                    />
+
                     <div>
                       <label className="block text-[11px] font-semibold mb-1">
-                        Place ID de Roblox
+                        Tu opinión personal
                       </label>
-                      <input
-                        type="text"
+                      <textarea
+                        rows={2}
                         value={
-                          placeIdsEdicionDraft[juegoDetalleActivo.id] ??
-                          juegoDetalleActivo.placeId
+                          opinionMiaDraft[juegoDetalleActivo.id] ??
+                          juegoDetalleActivo.calificaciones[nombreUsuarioActual]
+                            ?.opinion ??
+                          ""
                         }
                         onChange={(e) =>
-                          setPlaceIdsEdicionDraft((prev) => ({
+                          setOpinionMiaDraft((prev) => ({
                             ...prev,
                             [juegoDetalleActivo.id]: e.target.value,
                           }))
                         }
-                        placeholder="Ej: 77900175935766"
+                        placeholder="Escribí un recuerdo o reseña..."
+                        className={`w-full rounded-xl border px-3 py-2 text-xs focus:outline-none ${
+                          esOscuro
+                            ? "bg-slate-900 border-slate-700 text-white"
+                            : "bg-white border-slate-200 text-slate-800"
+                        }`}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div className="relative" ref={selectorCatEditarRef}>
+                        <label className="block text-[11px] font-semibold mb-1">
+                          Categoría / género
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setMostrarDesplegableCategoriasEditar(
+                              (prev) => !prev,
+                            )
+                          }
+                          className={`w-full rounded-xl border px-2.5 py-1.5 text-xs text-left flex items-center justify-between gap-1.5 ${
+                            esOscuro
+                              ? "bg-slate-900 border-slate-700 text-white"
+                              : "bg-white border-slate-200 text-slate-800"
+                          }`}
+                        >
+                          <span className="truncate">
+                            {categoriasSeleccionadasEditarDetalle.length > 0
+                              ? unirCategoriasConBarras(
+                                  categoriasSeleccionadasEditarDetalle,
+                                )
+                              : "Elegir categorías..."}
+                          </span>
+                          <span className="text-[10px] opacity-65 shrink-0">
+                            {mostrarDesplegableCategoriasEditar ? "▲" : "▼"}
+                          </span>
+                        </button>
+
+                        {mostrarDesplegableCategoriasEditar && (
+                          <div
+                            className={`absolute z-30 left-0 right-0 mt-1 rounded-2xl border p-2 shadow-xl space-y-2 ${
+                              esOscuro
+                                ? "bg-slate-900 border-slate-700 text-slate-100"
+                                : "bg-white border-purple-100 text-slate-800"
+                            }`}
+                          >
+                            <input
+                              type="text"
+                              value={filtroCategoriasEditar}
+                              onChange={(e) =>
+                                setFiltroCategoriasEditar(e.target.value)
+                              }
+                              placeholder="Filtrar..."
+                              className={`w-full rounded-lg px-2 py-1 border text-[11px] focus:outline-none ${
+                                esOscuro
+                                  ? "bg-slate-800 border-slate-700 text-white"
+                                  : "bg-slate-50 border-slate-200 text-slate-800"
+                              }`}
+                            />
+
+                            <div className="max-h-36 overflow-y-auto flex flex-wrap gap-1">
+                              {categoriasFiltradasEditar.map((cat) => {
+                                const activa =
+                                  categoriasSeleccionadasEditarDetalle.some(
+                                    (c) =>
+                                      claveCategoria(c) === claveCategoria(cat),
+                                  );
+                                return (
+                                  <button
+                                    key={cat}
+                                    type="button"
+                                    onClick={() =>
+                                      alternarCategoriaEditar(
+                                        juegoDetalleActivo.id,
+                                        cat,
+                                      )
+                                    }
+                                    className={`rounded-lg px-2 py-0.5 text-[11px] font-bold border transition-all ${
+                                      activa
+                                        ? acentoActual.botonPrimario
+                                        : esOscuro
+                                          ? "bg-slate-800 border-slate-700 text-slate-200"
+                                          : "bg-slate-50 border-slate-200 text-slate-700"
+                                    }`}
+                                  >
+                                    {activa ? `✓ ${cat}` : cat}
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            <div className="flex justify-end pt-1 border-t border-slate-200/20">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setMostrarDesplegableCategoriasEditar(false)
+                                }
+                                className="text-[11px] font-extrabold underline"
+                              >
+                                Listo
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-semibold mb-1">
+                          Place ID de Roblox
+                        </label>
+                        <input
+                          type="text"
+                          value={
+                            placeIdsEdicionDraft[juegoDetalleActivo.id] ??
+                            juegoDetalleActivo.placeId
+                          }
+                          onChange={(e) =>
+                            setPlaceIdsEdicionDraft((prev) => ({
+                              ...prev,
+                              [juegoDetalleActivo.id]: e.target.value,
+                            }))
+                          }
+                          placeholder="Ej: 77900175935766"
+                          className={`w-full rounded-xl border px-2.5 py-1.5 text-xs ${
+                            esOscuro
+                              ? "bg-slate-900 border-slate-700 text-white"
+                              : "bg-white border-slate-200 text-slate-800"
+                          }`}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold mb-1">
+                        URL de portada
+                      </label>
+                      <input
+                        type="text"
+                        value={
+                          imagenesEdicionDraft[juegoDetalleActivo.id] ??
+                          juegoDetalleActivo.imagenUrl
+                        }
+                        onChange={(e) =>
+                          setImagenesEdicionDraft((prev) => ({
+                            ...prev,
+                            [juegoDetalleActivo.id]: e.target.value,
+                          }))
+                        }
+                        placeholder="https://..."
                         className={`w-full rounded-xl border px-2.5 py-1.5 text-xs ${
                           esOscuro
                             ? "bg-slate-900 border-slate-700 text-white"
@@ -6368,33 +4962,6 @@ export default function HomePage() {
                       />
                     </div>
                   </div>
-
-                  <div>
-                    <label className="block text-[11px] font-semibold mb-1">
-                      URL de portada
-                    </label>
-                    <input
-                      type="text"
-                      value={
-                        imagenesEdicionDraft[juegoDetalleActivo.id] ??
-                        juegoDetalleActivo.imagenUrl
-                      }
-                      onChange={(e) =>
-                        setImagenesEdicionDraft((prev) => ({
-                          ...prev,
-                          [juegoDetalleActivo.id]: e.target.value,
-                        }))
-                      }
-                      placeholder="https://..."
-                      className={`w-full rounded-xl border px-2.5 py-1.5 text-xs ${
-                        esOscuro
-                          ? "bg-slate-900 border-slate-700 text-white"
-                          : "bg-white border-slate-200 text-slate-800"
-                      }`}
-                    />
-                  </div>
-                </div>
-
                 </div>
 
                 <div className="flex items-center justify-between gap-2 px-5 py-3.5 border-t border-slate-200/15 flex-wrap shrink-0">
