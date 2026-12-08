@@ -170,6 +170,7 @@ import {
   calcularPromedioGrupal,
   extraerCalificacionesDesdeDoc,
 } from "@/lib/juegosSync";
+import { SelectorEstrellas } from "@/components/SelectorEstrellas";
 import { AvatarJugador } from "@/components/AvatarJugador";
 import { ModalRuleta } from "@/components/ModalRuleta";
 import { ModalLogrosAdmin } from "@/components/ModalLogrosAdmin";
@@ -183,6 +184,13 @@ import { VistaEstadisticas } from "@/components/VistaEstadisticas";
 import { VistaRanking } from "@/components/VistaRanking";
 import { VistaGaleria } from "@/components/VistaGaleria";
 import { PanelDetalleJuego } from "@/components/PanelDetalleJuego";
+const CATEGORIAS_LOGRO: CategoriaLogro[] = [
+  "Progreso",
+  "Reseñas y Puntajes",
+  "Variedad y Géneros",
+  "En Pareja",
+  "Pendientes y Exploración",
+];
 export default function HomePage() {
   const formAgregarRef = useRef<HTMLFormElement | null>(null);
   const tituloInputRef = useRef<HTMLInputElement | null>(null);
@@ -4778,7 +4786,7 @@ export default function HomePage() {
                           ?.puntaje ??
                         0
                       }
-                      onChange={(val) =>
+                      onChange={(val: number) =>
                         setPuntajeMioDraft((prev) => ({
                           ...prev,
                           [juegoDetalleActivo.id]: val,
