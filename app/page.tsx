@@ -306,6 +306,12 @@ export default function HomePage() {
 
   // Pestaña, búsqueda, filtros, ordenamiento y juegos de la sala
   const [pestana, setPestana] = useState<PestanaActiva>("juegos");
+  const [filtroEstadoLogros, setFiltroEstadoLogros] = useState<
+    "todos" | "desbloqueados" | "en_progreso"
+  >("todos");
+  const [filtroCategoriaLogros, setFiltroCategoriaLogros] = useState<
+    "todas" | CategoriaLogro
+  >("todas");
   const [busqueda, setBusqueda] = useState<string>("");
   const [filtroRapido, setFiltroRapido] = useState<FiltroRapido>("todos");
   const [ordenActual, setOrdenActual] = useState<CriterioOrden>("reciente");
@@ -2548,6 +2554,33 @@ export default function HomePage() {
     }, 4300);
   }
 
+  function seleccionarJuegoParaDetalle(item: JuegoRoblox) {
+    const seleccionado = juegoSeleccionadoId === item.id;
+    const miCal = item.calificaciones[nombreUsuarioActual];
+    setPuntajeMioDraft((prev) => ({
+      ...prev,
+      [item.id]: miCal?.puntaje ?? 0,
+    }));
+    setOpinionMiaDraft((prev) => ({
+      ...prev,
+      [item.id]: miCal?.opinion ?? "",
+    }));
+    setImagenesEdicionDraft((prev) => ({
+      ...prev,
+      [item.id]: item.imagenUrl,
+    }));
+    setGenerosEdicionDraft((prev) => ({
+      ...prev,
+      [item.id]: item.genero,
+    }));
+    setPlaceIdsEdicionDraft((prev) => ({
+      ...prev,
+      [item.id]: item.placeId,
+    }));
+    setMostrarDesplegableCategoriasEditar(false);
+    setJuegoSeleccionadoId(seleccionado ? null : item.id);
+  }
+
   function irAlJuegoGanador(juego: JuegoRoblox) {
     const miCal = juego.calificaciones[nombreUsuarioActual];
     setPuntajeMioDraft((prev) => ({
@@ -2654,6 +2687,50 @@ export default function HomePage() {
     };
   }, [juegos, juegosJugados, juegosPendientes]);
 
+  const estadisticasExtra = useMemo(() => {
+    let totalVotos = 0;
+    let totalResenas = 0;
+    let conPlaceId = 0;
+    const conteoCategorias: Record<string, { etiqueta: string; cantidad: number }> = {};
+    const resenasPorJugador: Record<string, number> = {};
+
+    for (const juego of juegos) {
+      if (normalizarPlaceId(juego.placeId)) {
+        conPlaceId += 1;
+      }
+
+      for (const cat of separarCategorias(juego.genero)) {
+        const clave = claveCategoria(cat);
+        if (!clave || clave === "general") continue;
+        if (!conteoCategorias[clave]) {
+          conteoCategorias[clave] = { etiqueta: cat, cantidad: 0 };
+        }
+        conteoCategorias[clave].cantidad += 1;
+      }
+
+      for (const cal of Object.values(juego.calificaciones)) {
+        if (cal.puntaje > 0) totalVotos += 1;
+        if (cal.opinion.trim().length > 0) {
+          totalResenas += 1;
+          resenasPorJugador[cal.jugador] =
+            (resenasPorJugador[cal.jugador] ?? 0) + 1;
+        }
+      }
+    }
+
+    const topCategorias = Object.values(conteoCategorias)
+      .sort((a, b) => b.cantidad - a.cantidad)
+      .slice(0, 6);
+
+    return {
+      totalVotos,
+      totalResenas,
+      conPlaceId,
+      topCategorias,
+      resenasPorJugador,
+    };
+  }, [juegos]);
+
   const { logros: logrosSala, desbloqueadosCount: logrosDesbloqueadosCount } =
     useMemo<{
       logros: LogroCalculado[];
@@ -2665,6 +2742,24 @@ export default function HomePage() {
         desbloqueadosCount: res.desbloqueadosCount,
       };
     }, [logrosDefinidosSala, juegos]);
+
+  const logrosFiltrados = useMemo(() => {
+    return logrosSala.filter((logro) => {
+      if (filtroEstadoLogros === "desbloqueados" && !logro.desbloqueado) {
+        return false;
+      }
+      if (filtroEstadoLogros === "en_progreso" && logro.desbloqueado) {
+        return false;
+      }
+      if (
+        filtroCategoriaLogros !== "todas" &&
+        logro.categoria !== filtroCategoriaLogros
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [logrosSala, filtroEstadoLogros, filtroCategoriaLogros]);
 
   const listaParaMostrar = useMemo(() => {
     let base: JuegoRoblox[] = [];
@@ -2790,7 +2885,7 @@ export default function HomePage() {
       `}</style>
 
       <div
-        className={`relative w-full max-w-2xl rounded-3xl border shadow-2xl p-5 sm:p-7 space-y-5 max-h-[92vh] overflow-y-auto ${
+        className={`relative w-full max-w-2xl lg:max-w-5xl rounded-3xl border shadow-2xl p-5 sm:p-7 lg:p-8 space-y-5 lg:space-y-6 max-h-[92vh] overflow-y-auto ${
           esOscuro
             ? "bg-slate-900 border-slate-700 text-slate-100"
             : "bg-white border-purple-100 text-slate-800"
@@ -2822,193 +2917,217 @@ export default function HomePage() {
               setGirandoRuleta(false);
               setModalRuletaAbierto(false);
             }}
-            className="rounded-xl px-2.5 py-1.5 text-xs font-bold opacity-70 hover:opacity-100 border border-slate-300/30"
+            className="rounded-xl px-2.5 py-1.5 text-xs font-bold opacity-70 hover:opacity-100 border border-slate-300/30 cursor-pointer"
           >
             ✕
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            disabled={girandoRuleta}
-            onClick={() => {
-              setModoRuletaActivo("pendientes");
-              setJuegoGanadorRuleta(null);
-            }}
-            className={`rounded-2xl border py-2.5 px-3 text-xs sm:text-sm font-extrabold transition-all disabled:opacity-50 ${
-              modoRuletaActivo === "pendientes"
-                ? "bg-gradient-to-r from-purple-600 via-pink-500 to-rose-500 text-white border-transparent shadow-sm"
-                : `${superficieSub} opacity-80 hover:opacity-100`
-            }`}
-          >
-            ⏳ Solo Pendientes ({juegosPendientes.length})
-          </button>
-
-          <button
-            type="button"
-            disabled={girandoRuleta}
-            onClick={() => {
-              setModoRuletaActivo("todos");
-              setJuegoGanadorRuleta(null);
-            }}
-            className={`rounded-2xl border py-2.5 px-3 text-xs sm:text-sm font-extrabold transition-all disabled:opacity-50 ${
-              modoRuletaActivo === "todos"
-                ? "bg-gradient-to-r from-blue-600 via-sky-500 to-emerald-500 text-white border-transparent shadow-sm"
-                : `${superficieSub} opacity-80 hover:opacity-100`
-            }`}
-          >
-            🎮 Todos los juegos ({juegos.length})
-          </button>
-        </div>
-
-        <div className="flex items-center justify-center gap-2 flex-wrap">
-          {PALETA_RULETA_5_COLORES.map((c) => (
-            <span
-              key={c.id}
-              className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-slate-300/25"
-            >
-              <span
-                className="w-2.5 h-2.5 rounded-full"
-                style={{ backgroundColor: c.hex }}
-              />
-              <span>{c.nombre}</span>
-            </span>
-          ))}
-        </div>
-
-        {candidatosRuleta.length === 0 ? (
-          <div
-            className={`rounded-2xl border border-dashed p-8 text-center text-sm ${superficieSub}`}
-          >
-            {modoRuletaActivo === "pendientes"
-              ? "No hay juegos en Pendientes todavía. Agregá alguno o cambiá a 'Todos los juegos'."
-              : "Todavía no hay juegos cargados en esta sala."}
-          </div>
-        ) : (
-          <div className="space-y-5">
-            <div className="relative flex flex-col items-center justify-center pt-3">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
+          <div className="lg:col-span-6 flex flex-col items-center justify-center space-y-4">
+            {candidatosRuleta.length === 0 ? (
               <div
-                aria-hidden="true"
-                className="z-20 -mb-3 flex flex-col items-center drop-shadow-md"
+                className={`w-full rounded-3xl border border-dashed p-8 lg:p-12 text-center text-sm ${superficieSub}`}
               >
-                <div className="w-0 h-0 border-l-[14px] border-l-transparent border-r-[14px] border-r-transparent border-t-[24px] border-t-amber-400" />
+                {modoRuletaActivo === "pendientes"
+                  ? "No hay juegos en Pendientes todavía. Agregá alguno o cambiá a 'Todos los juegos'."
+                  : "Todavía no hay juegos cargados en esta sala."}
               </div>
-
-              <div className="relative w-72 h-72 sm:w-80 sm:h-80 rounded-full p-2 bg-gradient-to-tr from-purple-600 via-pink-500 via-blue-600 via-emerald-500 to-sky-400 shadow-xl">
-                <svg
-                  viewBox="0 0 320 320"
-                  className="w-full h-full rounded-full overflow-hidden"
-                  style={{
-                    transform: `rotate(${rotacionRuletaDeg}deg)`,
-                    transition: girandoRuleta
-                      ? "transform 4.2s cubic-bezier(0.12, 0.85, 0.18, 1)"
-                      : "none",
-                  }}
+            ) : (
+              <div className="relative flex flex-col items-center justify-center pt-2">
+                <div
+                  aria-hidden="true"
+                  className="z-20 -mb-3 flex flex-col items-center drop-shadow-md"
                 >
-                  {candidatosRuleta.map((juego, idx) => {
-                    const total = candidatosRuleta.length;
-                    const angulo = 360 / total;
-                    const inicio = idx * angulo;
-                    const fin = (idx + 1) * angulo;
-                    const medio = inicio + angulo / 2;
-                    const colorGajo =
-                      PALETA_RULETA_5_COLORES[
-                        idx % PALETA_RULETA_5_COLORES.length
-                      ];
+                  <div className="w-0 h-0 border-l-[15px] border-l-transparent border-r-[15px] border-r-transparent border-t-[26px] border-t-amber-400" />
+                </div>
 
-                    if (total === 1) {
+                <div className="relative w-72 h-72 sm:w-80 sm:h-80 lg:w-[400px] lg:h-[400px] rounded-full p-2.5 bg-gradient-to-tr from-purple-600 via-pink-500 via-blue-600 via-emerald-500 to-sky-400 shadow-2xl">
+                  <svg
+                    viewBox="0 0 320 320"
+                    className="w-full h-full rounded-full overflow-hidden"
+                    style={{
+                      transform: `rotate(${rotacionRuletaDeg}deg)`,
+                      transition: girandoRuleta
+                        ? "transform 4.2s cubic-bezier(0.12, 0.85, 0.18, 1)"
+                        : "none",
+                    }}
+                  >
+                    {candidatosRuleta.map((juego, idx) => {
+                      const total = candidatosRuleta.length;
+                      const angulo = 360 / total;
+                      const inicio = idx * angulo;
+                      const fin = (idx + 1) * angulo;
+                      const medio = inicio + angulo / 2;
+                      const colorGajo =
+                        PALETA_RULETA_5_COLORES[
+                          idx % PALETA_RULETA_5_COLORES.length
+                        ];
+
+                      if (total === 1) {
+                        return (
+                          <g key={juego.id}>
+                            <circle
+                              cx={160}
+                              cy={160}
+                              r={156}
+                              fill={colorGajo.hex}
+                            />
+                            <text
+                              x={160}
+                              y={92}
+                              fill="#ffffff"
+                              stroke="rgba(15, 23, 42, 0.5)"
+                              strokeWidth="2.4"
+                              paintOrder="stroke"
+                              fontSize="14"
+                              fontWeight="800"
+                              textAnchor="middle"
+                            >
+                              {juego.titulo.slice(0, 24)}
+                            </text>
+                          </g>
+                        );
+                      }
+
+                      const pathD = calcularCoordenadasSectorSVG(
+                        160,
+                        160,
+                        156,
+                        inicio,
+                        fin,
+                      );
+                      const radTexto = ((medio - 90) * Math.PI) / 180;
+                      const radioTexto = total > 14 ? 105 : 98;
+                      const tx = 160 + radioTexto * Math.cos(radTexto);
+                      const ty = 160 + radioTexto * Math.sin(radTexto);
+                      const maxChars =
+                        total <= 6 ? 16 : total <= 12 ? 12 : total <= 20 ? 9 : 7;
+                      const etiquetaCorta =
+                        juego.titulo.length > maxChars
+                          ? `${juego.titulo.slice(0, maxChars - 1)}…`
+                          : juego.titulo;
+                      const fontSize =
+                        total <= 6
+                          ? 12.5
+                          : total <= 12
+                            ? 10.5
+                            : total <= 20
+                              ? 9
+                              : 7.5;
+
                       return (
                         <g key={juego.id}>
-                          <circle
-                            cx={160}
-                            cy={160}
-                            r={156}
+                          <path
+                            d={pathD}
                             fill={colorGajo.hex}
+                            stroke="#ffffff"
+                            strokeWidth={total > 24 ? "0.8" : "1.6"}
                           />
                           <text
-                            x={160}
-                            y={95}
+                            x={tx}
+                            y={ty}
                             fill="#ffffff"
-                            fontSize="14"
+                            stroke="rgba(15, 23, 42, 0.5)"
+                            strokeWidth={total > 12 ? "1.6" : "2.2"}
+                            strokeLinejoin="round"
+                            paintOrder="stroke"
+                            fontSize={fontSize}
                             fontWeight="800"
                             textAnchor="middle"
+                            dominantBaseline="middle"
+                            transform={`rotate(${medio + 90}, ${tx}, ${ty})`}
                           >
-                            {juego.titulo.slice(0, 22)}
+                            {etiquetaCorta}
                           </text>
                         </g>
                       );
-                    }
+                    })}
+                  </svg>
 
-                    const pathD = calcularCoordenadasSectorSVG(
-                      160,
-                      160,
-                      156,
-                      inicio,
-                      fin,
-                    );
-                    const radTexto = ((medio - 90) * Math.PI) / 180;
-                    const radioTexto = total > 14 ? 104 : 98;
-                    const tx = 160 + radioTexto * Math.cos(radTexto);
-                    const ty = 160 + radioTexto * Math.sin(radTexto);
-                    const maxChars =
-                      total <= 6 ? 16 : total <= 12 ? 12 : total <= 20 ? 9 : 7;
-                    const etiquetaCorta =
-                      juego.titulo.length > maxChars
-                        ? `${juego.titulo.slice(0, maxChars - 1)}…`
-                        : juego.titulo;
-                    const fontSize =
-                      total <= 6
-                        ? 12
-                        : total <= 12
-                          ? 10.5
-                          : total <= 20
-                            ? 9
-                            : 7.5;
-
-                    return (
-                      <g key={juego.id}>
-                        <path
-                          d={pathD}
-                          fill={colorGajo.hex}
-                          stroke="#ffffff"
-                          strokeWidth={total > 24 ? "0.8" : "1.6"}
-                        />
-                        <text
-                          x={tx}
-                          y={ty}
-                          fill="#ffffff"
-                          fontSize={fontSize}
-                          fontWeight="800"
-                          textAnchor="middle"
-                          dominantBaseline="middle"
-                          transform={`rotate(${medio + 90}, ${tx}, ${ty})`}
-                        >
-                          {etiquetaCorta}
-                        </text>
-                      </g>
-                    );
-                  })}
-                </svg>
-
-                <button
-                  type="button"
-                  disabled={girandoRuleta}
-                  onClick={girarRuletaAnimada}
-                  className="absolute inset-0 m-auto w-20 h-20 rounded-full bg-white text-slate-900 border-4 border-amber-400 shadow-lg font-extrabold text-xs uppercase tracking-wider flex flex-col items-center justify-center hover:scale-105 active:scale-95 transition-transform disabled:opacity-80 cursor-pointer"
-                >
-                  <span>{girandoRuleta ? "..." : "GIRAR"}</span>
-                  <span className="text-[10px] font-bold text-purple-600">
-                    🎲
-                  </span>
-                </button>
+                  <button
+                    type="button"
+                    disabled={girandoRuleta}
+                    onClick={girarRuletaAnimada}
+                    className="absolute inset-0 m-auto w-20 h-20 lg:w-24 lg:h-24 rounded-full bg-white text-slate-900 border-4 border-amber-400 shadow-lg font-extrabold text-xs lg:text-sm uppercase tracking-wider flex flex-col items-center justify-center hover:scale-105 active:scale-95 transition-transform disabled:opacity-80 cursor-pointer"
+                  >
+                    <span>{girandoRuleta ? "..." : "GIRAR"}</span>
+                    <span className="text-[10px] lg:text-xs font-bold text-purple-600">
+                      🎲
+                    </span>
+                  </button>
+                </div>
               </div>
+            )}
+
+            <div className="flex items-center justify-center gap-1.5 flex-wrap pt-1">
+              {PALETA_RULETA_5_COLORES.map((c) => (
+                <span
+                  key={c.id}
+                  className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-slate-300/25"
+                >
+                  <span
+                    className="w-2.5 h-2.5 rounded-full"
+                    style={{ backgroundColor: c.hex }}
+                  />
+                  <span>{c.nombre}</span>
+                </span>
+              ))}
             </div>
+          </div>
+
+          <div className="lg:col-span-6 space-y-4">
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={girandoRuleta}
+                onClick={() => {
+                  setModoRuletaActivo("pendientes");
+                  setJuegoGanadorRuleta(null);
+                }}
+                className={`rounded-2xl border py-2.5 px-3 text-xs sm:text-sm font-extrabold transition-all disabled:opacity-50 cursor-pointer ${
+                  modoRuletaActivo === "pendientes"
+                    ? "bg-gradient-to-r from-purple-600 via-pink-500 to-rose-500 text-white border-transparent shadow-sm"
+                    : `${superficieSub} opacity-80 hover:opacity-100`
+                }`}
+              >
+                ⏳ Solo Pendientes ({juegosPendientes.length})
+              </button>
+
+              <button
+                type="button"
+                disabled={girandoRuleta}
+                onClick={() => {
+                  setModoRuletaActivo("todos");
+                  setJuegoGanadorRuleta(null);
+                }}
+                className={`rounded-2xl border py-2.5 px-3 text-xs sm:text-sm font-extrabold transition-all disabled:opacity-50 cursor-pointer ${
+                  modoRuletaActivo === "todos"
+                    ? "bg-gradient-to-r from-blue-600 via-sky-500 to-emerald-500 text-white border-transparent shadow-sm"
+                    : `${superficieSub} opacity-80 hover:opacity-100`
+                }`}
+              >
+                🎮 Todos los juegos ({juegos.length})
+              </button>
+            </div>
+
+            {candidatosRuleta.length > 0 && (
+              <button
+                type="button"
+                disabled={girandoRuleta}
+                onClick={girarRuletaAnimada}
+                className={`w-full rounded-2xl py-3 px-4 text-sm font-extrabold shadow-md transition-all cursor-pointer disabled:opacity-60 ${acentoActual.botonPrimario}`}
+              >
+                {girandoRuleta
+                  ? "🎲 Girando la ruleta..."
+                  : "🎲 ¡Girar ruleta ahora!"}
+              </button>
+            )}
 
             {juegoGanadorRuleta && (
               <div
                 style={{ animation: "destelloGanador 1.4s ease-in-out 2" }}
-                className="relative overflow-hidden rounded-3xl border-2 border-amber-400 bg-gradient-to-br from-purple-600/20 via-pink-500/20 to-sky-500/20 p-5 shadow-xl space-y-4"
+                className="relative overflow-hidden rounded-3xl border-2 border-amber-400 bg-gradient-to-br from-purple-600/20 via-pink-500/20 to-sky-500/20 p-4 sm:p-5 shadow-xl space-y-3"
               >
                 <div
                   aria-hidden="true"
@@ -3035,10 +3154,10 @@ export default function HomePage() {
                     <img
                       src={normalizarUrlSegura(juegoGanadorRuleta.imagenUrl)}
                       alt={juegoGanadorRuleta.titulo}
-                      className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl object-cover border-2 border-white/80 shadow-md shrink-0"
+                      className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl object-cover border-2 border-white/80 shadow-md shrink-0"
                     />
                   ) : (
-                    <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl bg-gradient-to-br from-purple-600 to-pink-500 text-white flex items-center justify-center text-3xl font-extrabold shrink-0">
+                    <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-gradient-to-br from-purple-600 to-pink-500 text-white flex items-center justify-center text-3xl font-extrabold shrink-0">
                       🎮
                     </div>
                   )}
@@ -3047,7 +3166,7 @@ export default function HomePage() {
                     <span className="inline-block rounded-full bg-amber-400 text-slate-950 px-3 py-0.5 text-[11px] font-extrabold uppercase tracking-wider">
                       🎉 ¡Juego Elegido!
                     </span>
-                    <h3 className="text-2xl sm:text-3xl font-extrabold leading-tight">
+                    <h3 className="text-xl sm:text-2xl font-extrabold leading-tight">
                       {juegoGanadorRuleta.titulo}
                     </h3>
                     <p className="text-xs font-semibold opacity-80">
@@ -3057,11 +3176,11 @@ export default function HomePage() {
                         : "Ya jugado"}
                     </p>
 
-                    <div className="pt-2 flex items-center justify-center sm:justify-start gap-2 flex-wrap">
+                    <div className="pt-1.5 flex items-center justify-center sm:justify-start gap-2 flex-wrap">
                       <button
                         type="button"
                         onClick={() => irAlJuegoGanador(juegoGanadorRuleta)}
-                        className={`rounded-xl px-4 py-2 text-xs sm:text-sm font-extrabold shadow-sm ${acentoActual.botonPrimario}`}
+                        className={`rounded-xl px-4 py-2 text-xs font-extrabold shadow-sm cursor-pointer ${acentoActual.botonPrimario}`}
                       >
                         Ir al juego en la sala →
                       </button>
@@ -3071,7 +3190,7 @@ export default function HomePage() {
                           href={construirUrlRoblox(juegoGanadorRuleta.placeId)}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 text-xs sm:text-sm font-extrabold shadow-sm"
+                          className="rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 text-xs font-extrabold shadow-sm"
                         >
                           ▶ Abrir en Roblox
                         </a>
@@ -3082,40 +3201,48 @@ export default function HomePage() {
               </div>
             )}
 
-            <div
-              className={`rounded-2xl border p-3.5 space-y-2 ${superficieSub}`}
-            >
-              <div className="flex items-center justify-between text-xs font-bold">
-                <span>Juegos en esta ruleta ({candidatosRuleta.length}):</span>
-                <button
-                  type="button"
-                  disabled={girandoRuleta}
-                  onClick={girarRuletaAnimada}
-                  className="underline font-extrabold disabled:opacity-50"
-                >
-                  {girandoRuleta ? "Girando..." : "Girar ahora"}
-                </button>
+            {candidatosRuleta.length > 0 && (
+              <div
+                className={`rounded-2xl border p-4 space-y-2.5 ${superficieSub}`}
+              >
+                <div className="flex items-center justify-between text-xs font-bold">
+                  <span>
+                    Opciones en esta ruleta ({candidatosRuleta.length})
+                  </span>
+                  <span className="text-[11px] opacity-65">
+                    Cada color coincide con su sector
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 lg:max-h-56 overflow-y-auto pr-1">
+                  {candidatosRuleta.map((j, idx) => {
+                    const colorGajo =
+                      PALETA_RULETA_5_COLORES[
+                        idx % PALETA_RULETA_5_COLORES.length
+                      ];
+                    return (
+                      <div
+                        key={j.id}
+                        className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs font-bold ${
+                          esOscuro
+                            ? "bg-slate-900/75 border-slate-700/70 text-slate-100"
+                            : "bg-white/90 border-slate-200/80 text-slate-800"
+                        }`}
+                      >
+                        <span
+                          style={{ backgroundColor: colorGajo.hex }}
+                          className="w-5 h-5 rounded-full text-[10px] font-extrabold text-white flex items-center justify-center shrink-0"
+                        >
+                          {idx + 1}
+                        </span>
+                        <span className="truncate">{j.titulo}</span>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-              <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
-                {candidatosRuleta.map((j, idx) => {
-                  const colorGajo =
-                    PALETA_RULETA_5_COLORES[
-                      idx % PALETA_RULETA_5_COLORES.length
-                    ];
-                  return (
-                    <span
-                      key={j.id}
-                      style={{ backgroundColor: colorGajo.hex }}
-                      className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white"
-                    >
-                      <span>{j.titulo}</span>
-                    </span>
-                  );
-                })}
-              </div>
-            </div>
+            )}
           </div>
-        )}
+        </div>
       </div>
     </div>
   );
@@ -5078,163 +5205,514 @@ export default function HomePage() {
           )}
 
         {pestana === "logros" ? (
-          <section className="space-y-4">
-            <div
-              className={`rounded-3xl border shadow-xs p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${superficieCard}`}
-            >
-              <div>
-                <p
-                  className={`text-xs font-extrabold uppercase tracking-wider ${
-                    esOscuro
-                      ? acentoActual.textoAcentoOscuro
-                      : acentoActual.textoAcentoClaro
-                  }`}
+          <section className="space-y-5">
+            {(() => {
+              const porcentajeTotalLogros =
+                logrosSala.length > 0
+                  ? Math.round(
+                      (logrosDesbloqueadosCount / logrosSala.length) * 100,
+                    )
+                  : 0;
+
+              return (
+                <div
+                  className={`rounded-3xl border shadow-xs p-5 sm:p-6 space-y-4 ${superficieCard}`}
                 >
-                  Retos e Insignias de la Sala
-                </p>
-                <h2 className="text-xl sm:text-2xl font-extrabold mt-0.5">
-                  Progreso de &ldquo;{salaActiva.nombre}&rdquo;
-                </h2>
-                <p className="text-xs opacity-75 mt-1">
-                  Se desbloquean automáticamente a medida que cargan juegos,
-                  categorías y reseñas juntos.
-                </p>
-              </div>
-
-              <div className="text-right shrink-0">
-                <p className="text-2xl sm:text-3xl font-extrabold text-amber-400">
-                  {logrosDesbloqueadosCount} / {logrosSala.length}
-                </p>
-                <p className="text-xs opacity-70 font-semibold">
-                  Insignias desbloqueadas
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {logrosSala.map((logro) => {
-                return (
-                  <article
-                    key={logro.id}
-                    className={`rounded-3xl border p-5 flex flex-col justify-between space-y-4 transition-all ${superficieCard} ${
-                      logro.desbloqueado
-                        ? "border-amber-400/80 shadow-md"
-                        : "opacity-80"
-                    }`}
-                  >
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`w-11 h-11 rounded-2xl flex items-center justify-center text-2xl border ${
-                            logro.desbloqueado
-                              ? "bg-amber-400/20 border-amber-400"
-                              : superficieSub
-                          }`}
-                        >
-                          {logro.icono}
-                        </span>
-                        <span
-                          className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full ${
-                            logro.desbloqueado
-                              ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
-                              : `${superficieSub} opacity-75`
-                          }`}
-                        >
-                          {logro.desbloqueado ? "✓ Completado" : "En progreso"}
-                        </span>
-                      </div>
-
-                      <h3 className="text-base font-extrabold">
-                        {logro.titulo}
-                      </h3>
-                      <p className="text-xs opacity-75 leading-relaxed">
-                        {logro.descripcion}
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div className="space-y-1">
+                      <p
+                        className={`text-xs font-extrabold uppercase tracking-wider ${
+                          esOscuro
+                            ? acentoActual.textoAcentoOscuro
+                            : acentoActual.textoAcentoClaro
+                        }`}
+                      >
+                        Retos e Insignias de la Sala
+                      </p>
+                      <h2 className="text-xl sm:text-2xl font-extrabold">
+                        Progreso de &ldquo;{salaActiva.nombre}&rdquo;
+                      </h2>
+                      <p className="text-xs opacity-75">
+                        Se desbloquean automáticamente a medida que cargan
+                        juegos, categorías y reseñas juntos.
                       </p>
                     </div>
 
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-xs font-bold">
-                        <span>Progreso</span>
-                        <span>
-                          {logro.actualClamped} / {logro.meta}
-                        </span>
+                    <div className="flex items-center gap-4 lg:gap-5 shrink-0">
+                      <div
+                        className={`rounded-2xl border px-4 py-2.5 text-center ${superficieSub}`}
+                      >
+                        <p className="text-2xl sm:text-3xl font-extrabold text-amber-400 leading-none">
+                          {logrosDesbloqueadosCount} / {logrosSala.length}
+                        </p>
+                        <p className="text-[11px] opacity-75 font-semibold mt-1">
+                          Insignias desbloqueadas
+                        </p>
                       </div>
-                      <div className="w-full h-2 rounded-full bg-slate-400/20 overflow-hidden">
-                        <div
-                          style={{ width: `${logro.porcentaje}%` }}
-                          className={`h-full rounded-full transition-all ${
-                            logro.desbloqueado
-                              ? "bg-gradient-to-r from-amber-400 to-emerald-400"
-                              : "bg-gradient-to-r from-purple-500 to-pink-500"
-                          }`}
-                        />
+
+                      <div
+                        className={`rounded-2xl border px-4 py-2.5 text-center ${superficieSub}`}
+                      >
+                        <p className="text-2xl sm:text-3xl font-extrabold leading-none">
+                          {porcentajeTotalLogros}%
+                        </p>
+                        <p className="text-[11px] opacity-75 font-semibold mt-1">
+                          Completado
+                        </p>
                       </div>
                     </div>
-                  </article>
-                );
-              })}
-            </div>
+                  </div>
+
+                  <div className="w-full h-2.5 rounded-full bg-slate-400/20 overflow-hidden">
+                    <div
+                      style={{ width: `${porcentajeTotalLogros}%` }}
+                      className="h-full rounded-full bg-gradient-to-r from-amber-400 via-emerald-400 to-sky-400 transition-all"
+                    />
+                  </div>
+
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-3 border-t border-slate-200/15">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {(
+                        [
+                          ["todos", `Todos (${logrosSala.length})`],
+                          [
+                            "desbloqueados",
+                            `✓ Completados (${logrosDesbloqueadosCount})`,
+                          ],
+                          [
+                            "en_progreso",
+                            `En progreso (${
+                              logrosSala.length - logrosDesbloqueadosCount
+                            })`,
+                          ],
+                        ] as const
+                      ).map(([estadoId, etiqueta]) => {
+                        const activo = filtroEstadoLogros === estadoId;
+                        return (
+                          <button
+                            key={estadoId}
+                            type="button"
+                            onClick={() => setFiltroEstadoLogros(estadoId)}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                              activo
+                                ? acentoActual.botonPrimario
+                                : `${superficieSub} opacity-80 hover:opacity-100`
+                            }`}
+                          >
+                            {etiqueta}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => setFiltroCategoriaLogros("todas")}
+                        className={`px-2.5 py-1 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
+                          filtroCategoriaLogros === "todas"
+                            ? "bg-amber-400 text-slate-950"
+                            : `${superficieSub} opacity-80 hover:opacity-100`
+                        }`}
+                      >
+                        Todas las categorías
+                      </button>
+                      {CATEGORIAS_LOGRO.map((cat) => {
+                        const activa = filtroCategoriaLogros === cat;
+                        return (
+                          <button
+                            key={cat}
+                            type="button"
+                            onClick={() => setFiltroCategoriaLogros(cat)}
+                            className={`px-2.5 py-1 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
+                              activa
+                                ? "bg-amber-400 text-slate-950"
+                                : `${superficieSub} opacity-80 hover:opacity-100`
+                            }`}
+                          >
+                            {cat}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {logrosFiltrados.length === 0 ? (
+              <div
+                className={`rounded-3xl border border-dashed p-10 text-center text-sm ${superficieCard}`}
+              >
+                No hay logros que coincidan con el filtro seleccionado.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                {logrosFiltrados.map((logro) => {
+                  return (
+                    <article
+                      key={logro.id}
+                      className={`rounded-3xl border p-5 flex flex-col justify-between space-y-4 transition-all ${superficieCard} ${
+                        logro.desbloqueado
+                          ? "border-amber-400/80 shadow-md"
+                          : "opacity-85"
+                      }`}
+                    >
+                      <div className="space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <span
+                            className={`w-11 h-11 rounded-2xl flex items-center justify-center text-2xl border shrink-0 ${
+                              logro.desbloqueado
+                                ? "bg-amber-400/20 border-amber-400"
+                                : superficieSub
+                            }`}
+                          >
+                            {logro.icono}
+                          </span>
+                          <span
+                            className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full shrink-0 ${
+                              logro.desbloqueado
+                                ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
+                                : `${superficieSub} opacity-80`
+                            }`}
+                          >
+                            {logro.desbloqueado ? "✓ Completado" : "En progreso"}
+                          </span>
+                        </div>
+
+                        <div className="space-y-1">
+                          <p className="text-[10px] font-extrabold uppercase tracking-wider opacity-60">
+                            {logro.categoria}
+                          </p>
+                          <h3 className="text-base font-extrabold leading-snug">
+                            {logro.titulo}
+                          </h3>
+                          <p className="text-xs opacity-75 leading-relaxed">
+                            {logro.descripcion}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5 pt-1">
+                        <div className="flex items-center justify-between text-xs font-bold">
+                          <span className="opacity-75">
+                            {logro.porcentaje}%
+                          </span>
+                          <span>
+                            {logro.actualClamped} / {logro.meta}
+                          </span>
+                        </div>
+                        <div className="w-full h-2 rounded-full bg-slate-400/20 overflow-hidden">
+                          <div
+                            style={{ width: `${logro.porcentaje}%` }}
+                            className={`h-full rounded-full transition-all ${
+                              logro.desbloqueado
+                                ? "bg-gradient-to-r from-amber-400 to-emerald-400"
+                                : "bg-gradient-to-r from-purple-500 to-pink-500"
+                            }`}
+                          />
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
           </section>
         ) : pestana === "estadisticas" ? (
-          <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div
-              className={`rounded-3xl border shadow-xs p-5 ${superficieCard}`}
-            >
-              <p className="text-xs font-bold opacity-60 uppercase">
-                Juegos jugados
-              </p>
-              <p className="text-3xl font-extrabold mt-1">
-                {estadisticas.totalJugados}
-              </p>
-              <p className="text-xs opacity-70 mt-1">
-                Pendientes: {estadisticas.totalPendientes} · Total:{" "}
-                {estadisticas.totalRegistrados}
-              </p>
-            </div>
-
-            <div
-              className={`rounded-3xl border shadow-xs p-5 ${superficieCard}`}
-            >
-              <p className="text-xs font-bold opacity-60 uppercase">
-                Promedio grupal
-              </p>
-              <p className="text-3xl font-extrabold text-amber-400 mt-1">
-                {estadisticas.promedioGeneral !== null
-                  ? `★ ${estadisticas.promedioGeneral} / 5`
-                  : "Sin puntajes"}
-              </p>
-            </div>
-
-            <div
-              className={`rounded-3xl border shadow-xs p-5 ${superficieCard}`}
-            >
-              <p className="text-xs font-bold opacity-60 uppercase">
-                Promedio por jugador
-              </p>
-              {estadisticas.promediosPorJugador.length === 0 ? (
-                <p className="text-xs opacity-70 mt-2">
-                  Todavía no hay votos cargados.
-                </p>
-              ) : (
-                <div className="space-y-1.5 mt-2">
-                  {estadisticas.promediosPorJugador.map((p) => (
-                    <div
-                      key={p.jugador}
-                      className="flex items-center justify-between text-xs"
-                    >
-                      <span className="font-bold">
-                        <span>{p.simbolo}</span> {p.jugador}{" "}
-                        <span className="opacity-60 font-normal">
-                          ({p.votos})
-                        </span>
-                      </span>
-                      <span className="font-extrabold text-amber-400">
-                        ★ {p.promedio}
-                      </span>
-                    </div>
-                  ))}
+          <section className="space-y-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div
+                className={`rounded-3xl border shadow-xs p-5 flex flex-col justify-between space-y-3 ${superficieCard}`}
+              >
+                <div>
+                  <p className="text-xs font-bold opacity-60 uppercase tracking-wider">
+                    Juegos jugados
+                  </p>
+                  <p className="text-3xl font-extrabold mt-1">
+                    {estadisticas.totalJugados}
+                  </p>
+                  <p className="text-xs opacity-75 mt-1">
+                    Pendientes: {estadisticas.totalPendientes} · Total:{" "}
+                    {estadisticas.totalRegistrados}
+                  </p>
                 </div>
-              )}
+                <div className="w-full h-1.5 rounded-full bg-slate-400/20 overflow-hidden">
+                  <div
+                    style={{
+                      width: `${
+                        estadisticas.totalRegistrados > 0
+                          ? Math.round(
+                              (estadisticas.totalJugados /
+                                estadisticas.totalRegistrados) *
+                                100,
+                            )
+                          : 0
+                      }%`,
+                    }}
+                    className={`h-full rounded-full ${acentoActual.swatch}`}
+                  />
+                </div>
+              </div>
+
+              <div
+                className={`rounded-3xl border shadow-xs p-5 flex flex-col justify-between space-y-2 ${superficieCard}`}
+              >
+                <div>
+                  <p className="text-xs font-bold opacity-60 uppercase tracking-wider">
+                    Promedio grupal
+                  </p>
+                  <p className="text-3xl font-extrabold text-amber-400 mt-1">
+                    {estadisticas.promedioGeneral !== null
+                      ? `★ ${estadisticas.promedioGeneral} / 5`
+                      : "Sin puntajes"}
+                  </p>
+                </div>
+                <p className="text-xs opacity-75">
+                  {estadisticasExtra.totalVotos} votos ·{" "}
+                  {estadisticasExtra.totalResenas} reseñas escritas
+                </p>
+              </div>
+
+              <div
+                className={`rounded-3xl border shadow-xs p-5 flex flex-col justify-between space-y-3 ${superficieCard}`}
+              >
+                <div>
+                  <p className="text-xs font-bold opacity-60 uppercase tracking-wider">
+                    Insignias de la sala
+                  </p>
+                  <p className="text-3xl font-extrabold mt-1">
+                    {logrosDesbloqueadosCount} / {logrosSala.length}
+                  </p>
+                  <p className="text-xs opacity-75 mt-1">
+                    {logrosSala.length > 0
+                      ? Math.round(
+                          (logrosDesbloqueadosCount / logrosSala.length) * 100,
+                        )
+                      : 0}
+                    % de logros completados
+                  </p>
+                </div>
+                <div className="w-full h-1.5 rounded-full bg-slate-400/20 overflow-hidden">
+                  <div
+                    style={{
+                      width: `${
+                        logrosSala.length > 0
+                          ? Math.round(
+                              (logrosDesbloqueadosCount / logrosSala.length) *
+                                100,
+                            )
+                          : 0
+                      }%`,
+                    }}
+                    className="h-full rounded-full bg-gradient-to-r from-amber-400 to-emerald-400"
+                  />
+                </div>
+              </div>
+
+              <div
+                className={`rounded-3xl border shadow-xs p-5 flex flex-col justify-between space-y-2 ${superficieCard}`}
+              >
+                <div>
+                  <p className="text-xs font-bold opacity-60 uppercase tracking-wider">
+                    Portadas y Roblox
+                  </p>
+                  <p className="text-3xl font-extrabold mt-1">
+                    {juegosConImagen.length} / {estadisticas.totalRegistrados}
+                  </p>
+                </div>
+                <p className="text-xs opacity-75">
+                  Con enlace a Roblox: {estadisticasExtra.conPlaceId} juegos
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              <div
+                className={`lg:col-span-7 rounded-3xl border shadow-xs p-5 sm:p-6 space-y-4 ${superficieCard}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p
+                      className={`text-xs font-extrabold uppercase tracking-wider ${
+                        esOscuro
+                          ? acentoActual.textoAcentoOscuro
+                          : acentoActual.textoAcentoClaro
+                      }`}
+                    >
+                      Participación en la sala
+                    </p>
+                    <h3 className="text-lg font-extrabold">
+                      Promedio por jugador
+                    </h3>
+                  </div>
+                  <span className="text-xs opacity-65 font-semibold">
+                    {estadisticas.promediosPorJugador.length} jugadores
+                  </span>
+                </div>
+
+                {estadisticas.promediosPorJugador.length === 0 ? (
+                  <p className="text-xs opacity-70 py-4">
+                    Todavía no hay votos cargados en juegos jugados.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {estadisticas.promediosPorJugador.map((p) => {
+                      const estilosJugador = COLORES_ACENTO[p.color];
+                      const resenasJugador =
+                        estadisticasExtra.resenasPorJugador[p.jugador] ?? 0;
+                      const pct = Math.min(
+                        100,
+                        Math.round((p.promedio / 5) * 100),
+                      );
+                      return (
+                        <div
+                          key={p.jugador}
+                          className={`rounded-2xl border p-3.5 space-y-2.5 ${superficieSub}`}
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <AvatarJugador
+                                nombre={p.jugador}
+                                avatarUrl={
+                                  p.jugador === nombreUsuarioActual
+                                    ? avatarUsuarioActual
+                                    : undefined
+                                }
+                                simbolo={p.simbolo}
+                                color={p.color}
+                                estilosColor={estilosJugador}
+                                oscuro={esOscuro}
+                                tamano="md"
+                              />
+                              <div className="min-w-0">
+                                <p className="text-sm font-extrabold truncate">
+                                  <span>{p.simbolo}</span> {p.jugador}
+                                </p>
+                                <p className="text-xs opacity-70">
+                                  {p.votos}{" "}
+                                  {p.votos === 1 ? "voto" : "votos"} ·{" "}
+                                  {resenasJugador}{" "}
+                                  {resenasJugador === 1 ? "reseña" : "reseñas"}
+                                </p>
+                              </div>
+                            </div>
+
+                            <span className="text-base font-extrabold text-amber-400 shrink-0">
+                              ★ {p.promedio} / 5
+                            </span>
+                          </div>
+
+                          <div className="w-full h-2 rounded-full bg-slate-400/20 overflow-hidden">
+                            <div
+                              style={{ width: `${pct}%` }}
+                              className={`h-full rounded-full transition-all ${estilosJugador.swatch}`}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="lg:col-span-5 space-y-5">
+                <div
+                  className={`rounded-3xl border shadow-xs p-5 sm:p-6 space-y-4 ${superficieCard}`}
+                >
+                  <div>
+                    <p
+                      className={`text-xs font-extrabold uppercase tracking-wider ${
+                        esOscuro
+                          ? acentoActual.textoAcentoOscuro
+                          : acentoActual.textoAcentoClaro
+                      }`}
+                    >
+                      Distribución
+                    </p>
+                    <h3 className="text-lg font-extrabold">
+                      Géneros más presentes
+                    </h3>
+                  </div>
+
+                  {estadisticasExtra.topCategorias.length === 0 ? (
+                    <p className="text-xs opacity-70">
+                      Todavía no hay categorías registradas en la sala.
+                    </p>
+                  ) : (
+                    <div className="space-y-3">
+                      {estadisticasExtra.topCategorias.map((cat) => {
+                        const maxCat =
+                          estadisticasExtra.topCategorias[0]?.cantidad || 1;
+                        const pct = Math.round((cat.cantidad / maxCat) * 100);
+                        return (
+                          <div key={cat.etiqueta} className="space-y-1">
+                            <div className="flex items-center justify-between text-xs font-bold">
+                              <span className="truncate">{cat.etiqueta}</span>
+                              <span className="opacity-75 shrink-0">
+                                {cat.cantidad}{" "}
+                                {cat.cantidad === 1 ? "juego" : "juegos"}
+                              </span>
+                            </div>
+                            <div className="w-full h-2 rounded-full bg-slate-400/20 overflow-hidden">
+                              <div
+                                style={{ width: `${pct}%` }}
+                                className={`h-full rounded-full ${acentoActual.swatch}`}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <div
+                  className={`rounded-3xl border shadow-xs p-5 sm:p-6 space-y-3 ${superficieCard}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-base font-extrabold">
+                      🏆 Podio actual
+                    </h3>
+                    {rankingOrdenado.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setPestana("ranking")}
+                        className="text-xs font-bold underline opacity-80 hover:opacity-100 cursor-pointer"
+                      >
+                        Ver ranking →
+                      </button>
+                    )}
+                  </div>
+
+                  {rankingOrdenado.length === 0 ? (
+                    <p className="text-xs opacity-70">
+                      Todavía no hay juegos jugados para armar el podio.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {rankingOrdenado.slice(0, 3).map((j, idx) => (
+                        <div
+                          key={j.id}
+                          className={`rounded-2xl border px-3.5 py-2.5 flex items-center justify-between gap-3 ${superficieSub}`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="text-base shrink-0">
+                              {idx === 0 ? "🥇" : idx === 1 ? "🥈" : "🥉"}
+                            </span>
+                            <span className="text-xs sm:text-sm font-bold truncate">
+                              {j.titulo}
+                            </span>
+                          </div>
+                          <span className="text-xs font-extrabold text-amber-400 shrink-0">
+                            {j.promedio !== null ? `★ ${j.promedio}` : "—"}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
           </section>
         ) : cargandoLista ? (
@@ -5251,14 +5729,395 @@ export default function HomePage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            <section
-              className={
-                juegoDetalleActivo
-                  ? "lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-4"
-                  : "lg:col-span-12 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5"
-              }
-            >
-              {listaParaMostrar.map((item, indice) => {
+            {pestana === "ranking" ? (
+              <section
+                className={
+                  juegoDetalleActivo
+                    ? "lg:col-span-8 space-y-5"
+                    : "lg:col-span-12 space-y-5"
+                }
+              >
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {listaParaMostrar.slice(0, 3).map((item, indice) => {
+                    const promedio = calcularPromedioGrupal(
+                      item.calificaciones,
+                    );
+                    const votos = Object.values(item.calificaciones).filter(
+                      (c) => c.puntaje > 0 || c.opinion.trim().length > 0,
+                    );
+                    const seleccionado = juegoSeleccionadoId === item.id;
+                    const imagenTarjeta = normalizarUrlSegura(item.imagenUrl);
+                    const urlRobloxTarjeta = construirUrlRoblox(item.placeId);
+                    const etiquetaGeneroTarjeta = unirCategoriasConBarras(
+                      separarCategorias(item.genero),
+                    );
+                    const medalla =
+                      indice === 0 ? "🥇 #1" : indice === 1 ? "🥈 #2" : "🥉 #3";
+
+                    return (
+                      <article
+                        key={item.id}
+                        onClick={() => seleccionarJuegoParaDetalle(item)}
+                        className={`rounded-3xl border shadow-xs hover:shadow-md transition-all cursor-pointer overflow-hidden flex flex-col ${superficieCard} ${
+                          indice === 0 ? "border-amber-400/80 shadow-md" : ""
+                        } ${seleccionado ? acentoActual.bordeActivo : ""}`}
+                      >
+                        <div className="relative h-44 w-full bg-slate-800/30 overflow-hidden">
+                          {imagenTarjeta ? (
+                            <img
+                              src={imagenTarjeta}
+                              alt={item.titulo}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-xs opacity-60">
+                              Sin portada
+                            </div>
+                          )}
+
+                          <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-1.5">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span
+                                className={`rounded-full text-xs font-extrabold px-2.5 py-0.5 shadow-xs ${
+                                  indice === 0
+                                    ? "bg-amber-400 text-slate-950"
+                                    : acentoActual.botonPrimario
+                                }`}
+                              >
+                                {medalla}
+                              </span>
+                              {etiquetaGeneroTarjeta && (
+                                <span
+                                  className={`rounded-full px-3 py-0.5 text-xs font-semibold backdrop-blur ${
+                                    esOscuro
+                                      ? "bg-slate-900/85 text-slate-200"
+                                      : "bg-white/95 text-slate-700"
+                                  }`}
+                                >
+                                  {etiquetaGeneroTarjeta}
+                                </span>
+                              )}
+                            </div>
+
+                            {urlRobloxTarjeta && (
+                              <a
+                                href={urlRobloxTarjeta}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                title="Abrir experiencia en Roblox"
+                                className="rounded-full px-2.5 py-1 text-[11px] font-extrabold bg-emerald-600/95 hover:bg-emerald-500 text-white shadow-xs shrink-0"
+                              >
+                                ▶ Jugar
+                              </a>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
+                          <div className="space-y-2">
+                            <h3 className="text-base font-extrabold line-clamp-1">
+                              {item.titulo}
+                            </h3>
+
+                            {votos.length > 0 ? (
+                              <div className="space-y-1">
+                                {votos.map((cal) => (
+                                  <div
+                                    key={cal.jugador}
+                                    className="flex items-center justify-between text-xs"
+                                  >
+                                    <span className="font-semibold truncate">
+                                      <span>{cal.simbolo}</span> {cal.jugador}
+                                    </span>
+                                    <span className="font-bold text-amber-400 shrink-0">
+                                      {cal.puntaje > 0
+                                        ? `★ ${cal.puntaje.toFixed(1)}`
+                                        : "—"}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="text-xs opacity-55 italic">
+                                Tocá para puntuar y opinar
+                              </p>
+                            )}
+                          </div>
+
+                          <div
+                            className={`rounded-2xl border px-3 py-2 text-center text-xs font-extrabold ${superficieSub}`}
+                          >
+                            ★{" "}
+                            {promedio !== null
+                              ? `${promedio} Promedio`
+                              : "Sin puntaje"}
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+
+                {listaParaMostrar.length > 3 && (
+                  <div className="space-y-2.5">
+                    {listaParaMostrar.slice(3).map((item, offsetIdx) => {
+                      const indice = offsetIdx + 3;
+                      const promedio = calcularPromedioGrupal(
+                        item.calificaciones,
+                      );
+                      const votos = Object.values(item.calificaciones).filter(
+                        (c) => c.puntaje > 0 || c.opinion.trim().length > 0,
+                      );
+                      const seleccionado = juegoSeleccionadoId === item.id;
+                      const imagenTarjeta = normalizarUrlSegura(item.imagenUrl);
+                      const urlRobloxTarjeta = construirUrlRoblox(item.placeId);
+                      const etiquetaGeneroTarjeta = unirCategoriasConBarras(
+                        separarCategorias(item.genero),
+                      );
+
+                      return (
+                        <article
+                          key={item.id}
+                          onClick={() => seleccionarJuegoParaDetalle(item)}
+                          className={`rounded-2xl border p-3.5 sm:px-4 sm:py-3 flex flex-col sm:flex-row sm:items-center gap-3.5 sm:gap-4 cursor-pointer transition-all hover:shadow-md ${superficieCard} ${
+                            seleccionado ? acentoActual.bordeActivo : ""
+                          }`}
+                        >
+                          <div className="flex items-center gap-3 shrink-0">
+                            <span
+                              className={`w-11 h-9 rounded-xl border flex items-center justify-center text-xs font-extrabold ${superficieSub}`}
+                            >
+                              #{indice + 1}
+                            </span>
+
+                            {imagenTarjeta ? (
+                              <img
+                                src={imagenTarjeta}
+                                alt={item.titulo}
+                                className="w-24 h-14 rounded-xl object-cover shrink-0"
+                              />
+                            ) : (
+                              <div
+                                className={`w-24 h-14 rounded-xl border flex items-center justify-center text-[11px] opacity-60 shrink-0 ${superficieSub}`}
+                              >
+                                Sin portada
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex-1 min-w-0 space-y-1.5">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h3 className="text-sm sm:text-base font-extrabold truncate">
+                                {item.titulo}
+                              </h3>
+                              {etiquetaGeneroTarjeta && (
+                                <span
+                                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold border ${superficieSub}`}
+                                >
+                                  {etiquetaGeneroTarjeta}
+                                </span>
+                              )}
+                            </div>
+
+                            {votos.length > 0 ? (
+                              <div className="flex items-center gap-2 flex-wrap">
+                                {votos.map((cal) => (
+                                  <span
+                                    key={cal.jugador}
+                                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${superficieSub}`}
+                                  >
+                                    <span>{cal.simbolo}</span>
+                                    <span>{cal.jugador}:</span>
+                                    <span className="font-extrabold text-amber-400">
+                                      {cal.puntaje > 0
+                                        ? `★ ${cal.puntaje.toFixed(1)}`
+                                        : "—"}
+                                    </span>
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="text-xs opacity-55 italic">
+                                Tocá para puntuar y opinar
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2.5 shrink-0 justify-between sm:justify-end">
+                            {urlRobloxTarjeta && (
+                              <a
+                                href={urlRobloxTarjeta}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                title="Abrir experiencia en Roblox"
+                                className="rounded-xl px-3 py-1.5 text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs"
+                              >
+                                ▶ Jugar
+                              </a>
+                            )}
+
+                            <span
+                              className={`rounded-xl border px-3.5 py-1.5 text-xs font-extrabold ${superficieSub}`}
+                            >
+                              ★{" "}
+                              {promedio !== null
+                                ? `${promedio}`
+                                : "Sin puntaje"}
+                            </span>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            ) : pestana === "galeria" ? (
+              <section
+                className={
+                  juegoDetalleActivo
+                    ? "lg:col-span-8 space-y-4"
+                    : "lg:col-span-12 space-y-4"
+                }
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
+                  <p className="text-xs font-extrabold uppercase tracking-wider opacity-75">
+                    🖼️ {listaParaMostrar.length}{" "}
+                    {listaParaMostrar.length === 1
+                      ? "captura guardada"
+                      : "capturas guardadas"}
+                  </p>
+                  <p className="text-xs opacity-65">
+                    Hacé clic en una portada para ver reseñas o editar su imagen
+                  </p>
+                </div>
+
+                <div
+                  className={
+                    juegoDetalleActivo
+                      ? "grid grid-cols-1 sm:grid-cols-2 gap-4"
+                      : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"
+                  }
+                >
+                  {listaParaMostrar.map((item) => {
+                    const promedio = calcularPromedioGrupal(
+                      item.calificaciones,
+                    );
+                    const votos = Object.values(item.calificaciones).filter(
+                      (c) => c.puntaje > 0 || c.opinion.trim().length > 0,
+                    );
+                    const seleccionado = juegoSeleccionadoId === item.id;
+                    const imagenTarjeta = normalizarUrlSegura(item.imagenUrl);
+                    const urlRobloxTarjeta = construirUrlRoblox(item.placeId);
+                    const etiquetaGeneroTarjeta = unirCategoriasConBarras(
+                      separarCategorias(item.genero),
+                    );
+
+                    return (
+                      <article
+                        key={item.id}
+                        onClick={() => seleccionarJuegoParaDetalle(item)}
+                        className={`group rounded-3xl border shadow-xs hover:shadow-lg transition-all cursor-pointer overflow-hidden flex flex-col ${superficieCard} ${
+                          seleccionado ? acentoActual.bordeActivo : ""
+                        }`}
+                      >
+                        <div className="relative aspect-video w-full bg-slate-900/30 overflow-hidden">
+                          {imagenTarjeta && (
+                            <img
+                              src={imagenTarjeta}
+                              alt={item.titulo}
+                              className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                            />
+                          )}
+
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-slate-950/75 via-slate-950/20 to-transparent"
+                          />
+
+                          <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-1.5">
+                            {etiquetaGeneroTarjeta ? (
+                              <span
+                                className={`rounded-full px-3 py-0.5 text-xs font-semibold backdrop-blur ${
+                                  esOscuro
+                                    ? "bg-slate-900/85 text-slate-200"
+                                    : "bg-white/95 text-slate-700"
+                                }`}
+                              >
+                                {etiquetaGeneroTarjeta}
+                              </span>
+                            ) : (
+                              <span />
+                            )}
+
+                            {urlRobloxTarjeta && (
+                              <a
+                                href={urlRobloxTarjeta}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                title="Abrir experiencia en Roblox"
+                                className="rounded-full px-2.5 py-1 text-[11px] font-extrabold bg-emerald-600/95 hover:bg-emerald-500 text-white shadow-xs shrink-0"
+                              >
+                                ▶ Jugar
+                              </a>
+                            )}
+                          </div>
+
+                          <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between gap-2 text-[11px] font-extrabold text-white">
+                            <span className="rounded-full bg-black/50 backdrop-blur px-2.5 py-0.5">
+                              {item.pendiente ? "⏳ Pendiente" : "✓ Jugado"}
+                            </span>
+                            <span className="rounded-full bg-black/60 backdrop-blur px-2.5 py-0.5 text-amber-300">
+                              ★{" "}
+                              {promedio !== null
+                                ? `${promedio} / 5`
+                                : "Sin puntaje"}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="p-4 flex items-center justify-between gap-3">
+                          <div className="min-w-0 space-y-0.5">
+                            <h3 className="text-base font-extrabold truncate">
+                              {item.titulo}
+                            </h3>
+                            <p className="text-xs opacity-65 truncate">
+                              {votos.length > 0
+                                ? `${votos.length} ${
+                                    votos.length === 1
+                                      ? "calificación"
+                                      : "calificaciones"
+                                  }`
+                                : "Tocá para puntuar y opinar"}
+                            </p>
+                          </div>
+
+                          <span
+                            className={`text-xs font-extrabold shrink-0 ${
+                              esOscuro
+                                ? acentoActual.textoAcentoOscuro
+                                : acentoActual.textoAcentoClaro
+                            }`}
+                          >
+                            {seleccionado ? "Abierto" : "Detalle →"}
+                          </span>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            ) : (
+              <section
+                className={
+                  juegoDetalleActivo
+                    ? "lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-4"
+                    : "lg:col-span-12 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5"
+                }
+              >
+              {listaParaMostrar.map((item) => {
                 const promedio = calcularPromedioGrupal(item.calificaciones);
                 const votos = Object.values(item.calificaciones).filter(
                   (c) => c.puntaje > 0 || c.opinion.trim().length > 0,
@@ -5317,13 +6176,6 @@ export default function HomePage() {
 
                       <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-1.5">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          {pestana === "ranking" && (
-                            <span
-                              className={`rounded-full text-xs font-extrabold px-2.5 py-0.5 ${acentoActual.botonPrimario}`}
-                            >
-                              #{indice + 1}
-                            </span>
-                          )}
                           {etiquetaGeneroTarjeta && (
                             <span
                               className={`rounded-full px-3 py-0.5 text-xs font-semibold backdrop-blur ${
@@ -5395,7 +6247,8 @@ export default function HomePage() {
                   </article>
                 );
               })}
-            </section>
+              </section>
+            )}
 
             {juegoDetalleActivo && (
               <aside
