@@ -110,7 +110,7 @@ export function ModalRuleta({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start lg:items-center">
           <div className="lg:col-span-6 flex flex-col items-center justify-center space-y-4">
             {candidatosRuleta.length === 0 ? (
               <div
@@ -185,28 +185,28 @@ export function ModalRuleta({
                         fin,
                       );
                       const radTexto = ((medio - 90) * Math.PI) / 180;
-                      const radioTexto = total > 14 ? 105 : 98;
+                      const radioTexto = total > 16 ? 106 : 100;
                       const tx = 160 + radioTexto * Math.cos(radTexto);
                       const ty = 160 + radioTexto * Math.sin(radTexto);
                       const maxChars =
-                        total <= 6
-                          ? 16
-                          : total <= 12
-                            ? 12
-                            : total <= 20
-                              ? 9
-                              : 7;
+                        total <= 8
+                          ? 18
+                          : total <= 16
+                            ? 14
+                            : total <= 24
+                              ? 10
+                              : 8;
                       const etiquetaCorta =
                         juego.titulo.length > maxChars
                           ? `${juego.titulo.slice(0, maxChars - 1)}…`
                           : juego.titulo;
                       const fontSize =
-                        total <= 6
-                          ? 12.5
-                          : total <= 12
-                            ? 10.5
-                            : total <= 20
-                              ? 9
+                        total <= 8
+                          ? 12
+                          : total <= 16
+                            ? 10
+                            : total <= 24
+                              ? 8.5
                               : 7.5;
 
                       return (
@@ -400,7 +400,7 @@ export function ModalRuleta({
                     Cada color coincide con su sector
                   </span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 lg:max-h-56 overflow-y-auto pr-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 lg:max-h-72 overflow-y-auto pr-1">
                   {candidatosRuleta.map((j, idx) => {
                     const colorGajo =
                       PALETA_RULETA_5_COLORES[
@@ -409,6 +409,7 @@ export function ModalRuleta({
                     return (
                       <div
                         key={j.id}
+                        title={j.titulo}
                         className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs font-bold ${
                           esOscuro
                             ? "bg-slate-900/75 border-slate-700/70 text-slate-100"

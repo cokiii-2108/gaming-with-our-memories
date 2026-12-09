@@ -67,7 +67,7 @@ export function VistaEstadisticas({
   onIrARanking,
 }: VistaEstadisticasProps) {
   return (
-    <section className="space-y-5">
+    <section className="space-y-6">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div
           className={`rounded-3xl border shadow-xs p-5 flex flex-col justify-between space-y-3 ${superficieCard}`}
@@ -175,7 +175,7 @@ export function VistaEstadisticas({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <div
-          className={`lg:col-span-7 rounded-3xl border shadow-xs p-5 sm:p-6 space-y-4 ${superficieCard}`}
+          className={`lg:col-span-7 rounded-3xl border shadow-xs p-5 sm:p-6 lg:p-7 space-y-4 ${superficieCard}`}
         >
           <div className="flex items-center justify-between gap-2">
             <div>
@@ -200,7 +200,7 @@ export function VistaEstadisticas({
               Todavía no hay votos cargados en juegos jugados.
             </p>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-3.5">
               {estadisticas.promediosPorJugador.map((p) => {
                 const estilosJugador = coloresAcento[p.color];
                 const resenasJugador =
@@ -209,7 +209,7 @@ export function VistaEstadisticas({
                 return (
                   <div
                     key={p.jugador}
-                    className={`rounded-2xl border p-3.5 space-y-2.5 ${superficieSub}`}
+                    className={`rounded-2xl border p-4 space-y-3 ${superficieSub}`}
                   >
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
@@ -278,14 +278,14 @@ export function VistaEstadisticas({
                 Todavía no hay categorías registradas en la sala.
               </p>
             ) : (
-              <div className="space-y-3">
+              <div className="space-y-3.5">
                 {estadisticasExtra.topCategorias.map((cat) => {
                   const maxCat =
                     estadisticasExtra.topCategorias[0]?.cantidad || 1;
                   const pct = Math.round((cat.cantidad / maxCat) * 100);
                   return (
-                    <div key={cat.etiqueta} className="space-y-1">
-                      <div className="flex items-center justify-between text-xs font-bold">
+                    <div key={cat.etiqueta} className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-xs font-bold">
                         <span className="truncate">{cat.etiqueta}</span>
                         <span className="opacity-75 shrink-0">
                           {cat.cantidad}{" "}

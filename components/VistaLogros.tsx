@@ -173,11 +173,11 @@ export function VistaLogros({
           No hay logros que coincidan con el filtro seleccionado.
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 items-stretch">
           {logrosFiltrados.map((logro) => (
             <article
               key={logro.id}
-              className={`rounded-3xl border p-5 flex flex-col justify-between space-y-4 transition-all ${superficieCard} ${
+              className={`h-full rounded-3xl border p-5 flex flex-col justify-between space-y-4 transition-all ${superficieCard} ${
                 logro.desbloqueado
                   ? "border-amber-400/80 shadow-md"
                   : "opacity-85"
@@ -212,7 +212,7 @@ export function VistaLogros({
                   <h3 className="text-base font-extrabold leading-snug">
                     {logro.titulo}
                   </h3>
-                  <p className="text-xs opacity-75 leading-relaxed">
+                  <p className="text-xs opacity-75 leading-relaxed line-clamp-2">
                     {logro.descripcion}
                   </p>
                 </div>

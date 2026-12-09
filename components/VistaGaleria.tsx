@@ -2,10 +2,7 @@
 
 import { type JuegoRoblox } from "@/types/gwom";
 import { normalizarUrlSegura } from "@/lib/gwomHelpers";
-import {
-  calcularPromedioGrupal,
-  construirUrlRoblox,
-} from "@/lib/juegosSync";
+import { calcularPromedioGrupal, construirUrlRoblox } from "@/lib/juegosSync";
 import { type EstilosColorAcento } from "@/components/AvatarJugador";
 
 interface VistaGaleriaProps {
@@ -36,8 +33,8 @@ export function VistaGaleria({
     <section
       className={
         hayDetalleActivo
-          ? "lg:col-span-8 space-y-4"
-          : "lg:col-span-12 space-y-4"
+          ? "lg:col-span-8 space-y-5"
+          : "lg:col-span-12 space-y-5"
       }
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
@@ -72,12 +69,16 @@ export function VistaGaleria({
               }`}
             >
               <div className="relative aspect-video w-full bg-slate-900/30 overflow-hidden">
-                {imagenTarjeta && (
+                {imagenTarjeta ? (
                   <img
                     src={imagenTarjeta}
                     alt={item.titulo}
                     className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                   />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-xs opacity-60">
+                    Sin portada
+                  </div>
                 )}
 
                 <div className="absolute top-3 right-3 flex items-center justify-end">
