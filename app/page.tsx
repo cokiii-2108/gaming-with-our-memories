@@ -1,37 +1,19 @@
 "use client";
 
 import { useState, useEffect, useMemo, useRef } from "react";
-import { db, auth } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import {
   collection,
   addDoc,
   getDocs,
-  getDoc,
-  setDoc,
   updateDoc,
   deleteDoc,
   doc,
   query,
   where,
   onSnapshot,
-  runTransaction,
   serverTimestamp,
 } from "firebase/firestore";
-import {
-  GoogleAuthProvider,
-  signInWithPopup,
-  signInWithRedirect,
-  getRedirectResult,
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  signOut,
-  onAuthStateChanged,
-  User,
-} from "firebase/auth";
-import {
-  CATALOGO_ROBLOX_100,
-  JuegoCatalogoRoblox,
-} from "@/data/catalogoRoblox100";
 import {
   CATEGORIAS_BASE_50,
   limpiarNombreCategoria,
@@ -53,28 +35,11 @@ import {
 import { calcularLogrosSala, LogroCalculado } from "@/lib/calcularLogros";
 
 import {
-  type IntegranteDemo,
   type PestanaActiva,
-  type FiltroRapido,
   type CriterioOrden,
-  type IconoJugadorId,
   type ColorAcentoId,
-  type ModoTema,
-  type TamanoFuente,
-  type ModoRuleta,
-  type PreferenciasVisuales,
-  type PerfilJugador,
-  type CalificacionJugador,
-  type EventoSala,
   type SalaGaming,
-  type JuegoRoblox,
   type CategoriaExtraDoc,
-  CLAVE_ADMIN,
-  STORAGE_ADMIN_KEY,
-  STORAGE_DEMO_USER_KEY,
-  STORAGE_SALA_ACTIVA_KEY,
-  STORAGE_PERFIL_EMAIL_PREFIX,
-  PREFS_POR_DEFECTO,
 } from "@/types/gwom";
 
 const COLORES_ACENTO: Record<
@@ -148,27 +113,13 @@ const COLORES_ACENTO: Record<
 };
 
 import {
-  normalizarEmail,
-  idSeguroDocumento,
-  normalizarColor,
-  normalizarIcono,
-  normalizarTema,
-  normalizarTamanoFuente,
-  normalizarPreferencias,
   normalizarActividad,
-  obtenerHoraActual,
-  obtenerSimboloIcono,
   normalizarUrlSegura,
-  formatearEtiquetaConectado,
-  parsearEtiquetaConectado,
-  sincronizarListaConectados,
 } from "@/lib/gwomHelpers";
 import {
-  normalizarClaveJuego,
   normalizarPlaceId,
   construirUrlRoblox,
   calcularPromedioGrupal,
-  extraerCalificacionesDesdeDoc,
 } from "@/lib/juegosSync";
 import { SelectorEstrellas } from "@/components/SelectorEstrellas";
 import { AvatarJugador } from "@/components/AvatarJugador";
@@ -178,12 +129,10 @@ import { ModalCategoriasAdmin } from "@/components/ModalCategoriasAdmin";
 import { ModalConfiguracion } from "@/components/ModalConfiguracion";
 import { PantallaInicio } from "@/components/PantallaInicio";
 import { PantallaSalas } from "@/components/PantallaSalas";
-import { FormularioAgregarJuego } from "@/components/FormularioAgregarJuego";
-import { VistaLogros } from "@/components/VistaLogros";
-import { VistaEstadisticas } from "@/components/VistaEstadisticas";
 import { VistaRanking } from "@/components/VistaRanking";
-import { VistaGaleria } from "@/components/VistaGaleria";
-import { PanelDetalleJuego } from "@/components/PanelDetalleJuego";
+import { useGestionSalas } from "@/hooks/useGestionSalas";
+import { useJuegosYRuleta } from "@/hooks/useJuegosYRuleta";
+import { useSesionYActividadSala } from "@/hooks/useSesionYActividadSala";
 const CATEGORIAS_LOGRO: CategoriaLogro[] = [
   "Progreso",
   "Reseñas y Puntajes",
@@ -196,31 +145,78 @@ export default function HomePage() {
   const tituloInputRef = useRef<HTMLInputElement | null>(null);
   const selectorCatNuevoRef = useRef<HTMLDivElement | null>(null);
   const selectorCatEditarRef = useRef<HTMLDivElement | null>(null);
-  const timerRuletaRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // Sesión / acceso inicial
-  const [usuarioGoogle, setUsuarioGoogle] = useState<User | null>(null);
-  const [authListo, setAuthListo] = useState<boolean>(false);
-  const [modoDemoActivo, setModoDemoActivo] = useState<boolean>(false);
-  const [integranteActivo, setIntegranteActivo] =
-    useState<IntegranteDemo>("Usuario 1");
-  const [errorAuth, setErrorAuth] = useState<string>("");
-  const [iniciandoGoogle, setIniciandoGoogle] = useState<boolean>(false);
-
-  // Inicio y registro con correo y contraseña
-  const [modoAuthCorreo, setModoAuthCorreo] = useState<"login" | "registro">(
-    "login",
-  );
-  const [emailCorreo, setEmailCorreo] = useState<string>("");
-  const [passwordCorreo, setPasswordCorreo] = useState<string>("");
-  const [apodoRegistroCorreo, setApodoRegistroCorreo] = useState<string>("");
-  const [enviandoCorreo, setEnviandoCorreo] = useState<boolean>(false);
-
-  // Estado exclusivo de Administrador
-  const [esAdminActivo, setEsAdminActivo] = useState<boolean>(false);
-  const [mostrarInputAdmin, setMostrarInputAdmin] = useState<boolean>(false);
-  const [claveAdminIngresada, setClaveAdminIngresada] = useState<string>("");
-  const [verClaveAdmin, setVerClaveAdmin] = useState<boolean>(false);
+  const {
+    usuarioGoogle,
+    authListo,
+    setModoDemoActivo,
+    setIntegranteActivo,
+    errorAuth,
+    setErrorAuth,
+    iniciandoGoogle,
+    modoAuthCorreo,
+    setModoAuthCorreo,
+    emailCorreo,
+    setEmailCorreo,
+    passwordCorreo,
+    setPasswordCorreo,
+    apodoRegistroCorreo,
+    setApodoRegistroCorreo,
+    enviandoCorreo,
+    esAdminActivo,
+    setEsAdminActivo,
+    mostrarInputAdmin,
+    setMostrarInputAdmin,
+    claveAdminIngresada,
+    setClaveAdminIngresada,
+    verClaveAdmin,
+    setVerClaveAdmin,
+    preferenciasActivas,
+    esOscuro,
+    claseTamanoBase,
+    nombreUsuarioActual,
+    avatarUsuarioActual,
+    simboloUsuarioActual,
+    colorIdentUsuarioActual,
+    emailKeyActual,
+    tieneUsuarioSeleccionado,
+    etiquetaConectadoActual,
+    panelConfigAbierto,
+    setPanelConfigAbierto,
+    apodoDraft,
+    setApodoDraft,
+    avatarUrlDraft,
+    setAvatarUrlDraft,
+    iconoDraft,
+    setIconoDraft,
+    colorIdentDraft,
+    setColorIdentDraft,
+    colorPrincipalDraft,
+    setColorPrincipalDraft,
+    temaDraft,
+    setTemaDraft,
+    tamanoFuenteDraft,
+    setTamanoFuenteDraft,
+    errorPerfil,
+    mensajeGuardadoConfig,
+    guardandoPerfil,
+    salaActiva,
+    setSalaActiva,
+    salasGuardadas,
+    setSalasGuardadas,
+    cargandoSalas,
+    registrarActividadSala,
+    crearEventoSala,
+    sincronizarConectadoEnSalaTransaccion,
+    abrirPanelConfiguracion,
+    manejarGuardarConfiguracion,
+    cargarSalasDisponibles,
+    manejarContinuarConGoogle,
+    manejarSubmitCorreo,
+    manejarIngresarAdmin,
+    cerrarSesionGoogle,
+    limpiarStorageSesion,
+    conectadosSinDuplicados,
+  } = useSesionYActividadSala();
 
   // Gestión de categorías (solo Administrador)
   const [categoriasExtra, setCategoriasExtra] = useState<CategoriaExtraDoc[]>(
@@ -258,48 +254,7 @@ export default function HomePage() {
     useState<boolean>(false);
   const [mensajeAdminLogros, setMensajeAdminLogros] = useState<string>("");
 
-  // Perfil y preferencias visuales independientes por cuenta
-  const [perfilActual, setPerfilActual] = useState<PerfilJugador | null>(null);
-  const [prefsDemo, setPrefsDemo] = useState<
-    Record<IntegranteDemo, PreferenciasVisuales>
-  >({
-    "Usuario 1": {
-      colorPrincipal: "rosa",
-      tema: "claro",
-      tamanoFuente: "normal",
-    },
-    "Usuario 2": {
-      colorPrincipal: "azul",
-      tema: "oscuro",
-      tamanoFuente: "normal",
-    },
-  });
-  const [prefsAdmin, setPrefsAdmin] = useState<PreferenciasVisuales>({
-    colorPrincipal: "azul",
-    tema: "oscuro",
-    tamanoFuente: "normal",
-  });
-
-  const [panelConfigAbierto, setPanelConfigAbierto] = useState<boolean>(false);
-  const [apodoDraft, setApodoDraft] = useState<string>("");
-  const [avatarUrlDraft, setAvatarUrlDraft] = useState<string>("");
-  const [iconoDraft, setIconoDraft] = useState<IconoJugadorId>("estrella");
-  const [colorIdentDraft, setColorIdentDraft] =
-    useState<ColorAcentoId>("violeta");
-  const [colorPrincipalDraft, setColorPrincipalDraft] =
-    useState<ColorAcentoId>("violeta");
-  const [temaDraft, setTemaDraft] = useState<ModoTema>("claro");
-  const [tamanoFuenteDraft, setTamanoFuenteDraft] =
-    useState<TamanoFuente>("normal");
-  const [errorPerfil, setErrorPerfil] = useState<string>("");
-  const [mensajeGuardadoConfig, setMensajeGuardadoConfig] =
-    useState<string>("");
-  const [guardandoPerfil, setGuardandoPerfil] = useState<boolean>(false);
-
   // Estado de sala activa, salas guardadas y eliminación
-  const [salaActiva, setSalaActiva] = useState<SalaGaming | null>(null);
-  const [salasGuardadas, setSalasGuardadas] = useState<SalaGaming[]>([]);
-  const [cargandoSalas, setCargandoSalas] = useState<boolean>(false);
   const [eliminandoSalaId, setEliminandoSalaId] = useState<string | null>(null);
   const [confirmarEliminarSalaId, setConfirmarEliminarSalaId] = useState<
     string | null
@@ -324,304 +279,105 @@ export default function HomePage() {
   const [filtroCategoriaLogros, setFiltroCategoriaLogros] = useState<
     "todas" | CategoriaLogro
   >("todas");
-  const [busqueda, setBusqueda] = useState<string>("");
-  const [filtroRapido, setFiltroRapido] = useState<FiltroRapido>("todos");
-  const [ordenActual, setOrdenActual] = useState<CriterioOrden>("reciente");
-  const [mostrarFormJuego, setMostrarFormJuego] = useState<boolean>(false);
-  const [juegoSeleccionadoId, setJuegoSeleccionadoId] = useState<string | null>(
-    null,
-  );
-
-  // Estado de Ruleta Visual (Pendientes y Todos)
-  const [modalRuletaAbierto, setModalRuletaAbierto] = useState<boolean>(false);
-  const [modoRuletaActivo, setModoRuletaActivo] =
-    useState<ModoRuleta>("pendientes");
-  const [rotacionRuletaDeg, setRotacionRuletaDeg] = useState<number>(0);
-  const [girandoRuleta, setGirandoRuleta] = useState<boolean>(false);
-  const [juegoGanadorRuleta, setJuegoGanadorRuleta] =
-    useState<JuegoRoblox | null>(null);
-
-  const [juegos, setJuegos] = useState<JuegoRoblox[]>([]);
-  const [cargandoLista, setCargandoLista] = useState<boolean>(false);
-  const [refrescandoManual, setRefrescandoManual] = useState<boolean>(false);
-
-  // Catálogo combinado (100 base + juegos agregados al catálogo en Firestore)
-  const [juegosCatalogoExtra, setJuegosCatalogoExtra] = useState<
-    JuegoCatalogoRoblox[]
-  >([]);
-  const [busquedaCatalogo, setBusquedaCatalogo] = useState<string>("");
-  const [mostrarDesplegableCategorias, setMostrarDesplegableCategorias] =
-    useState<boolean>(false);
-  const [filtroCategoriasNuevo, setFiltroCategoriasNuevo] =
-    useState<string>("");
-  const [
-    mostrarDesplegableCategoriasEditar,
-    setMostrarDesplegableCategoriasEditar,
-  ] = useState<boolean>(false);
-  const [filtroCategoriasEditar, setFiltroCategoriasEditar] =
-    useState<string>("");
-  const [placeIdConsulta, setPlaceIdConsulta] = useState<string>("");
-  const [buscandoPortada, setBuscandoPortada] = useState<boolean>(false);
-  const [estadoPortada, setEstadoPortada] = useState<string>("");
-
-  // Formulario para agregar nuevo juego dentro de la sala
-  const [nuevoTitulo, setNuevoTitulo] = useState("");
-  const [categoriasSeleccionadasNuevo, setCategoriasSeleccionadasNuevo] =
-    useState<string[]>([]);
-  const [nuevaImagenUrl, setNuevaImagenUrl] = useState("");
-  const [nuevoEsPendiente, setNuevoEsPendiente] = useState(false);
-  const [creandoJuego, setCreandoJuego] = useState(false);
-
-  // Borradores grupales por juego para el usuario actual
-  const [puntajeMioDraft, setPuntajeMioDraft] = useState<
-    Record<string, number>
-  >({});
-  const [opinionMiaDraft, setOpinionMiaDraft] = useState<
-    Record<string, string>
-  >({});
-  const [imagenesEdicionDraft, setImagenesEdicionDraft] = useState<
-    Record<string, string>
-  >({});
-  const [generosEdicionDraft, setGenerosEdicionDraft] = useState<
-    Record<string, string>
-  >({});
-  const [placeIdsEdicionDraft, setPlaceIdsEdicionDraft] = useState<
-    Record<string, string>
-  >({});
-  const [guardandoId, setGuardandoId] = useState<string | null>(null);
   const [avisoSala, setAvisoSala] = useState<string>("");
 
-  useEffect(() => {
-    return () => {
-      if (timerRuletaRef.current) {
-        clearTimeout(timerRuletaRef.current);
-      }
-    };
-  }, []);
-
-  const emailKeyActual = normalizarEmail(usuarioGoogle?.email);
-  const tieneUsuarioSeleccionado =
-    Boolean(usuarioGoogle) || modoDemoActivo || esAdminActivo;
-
-  const preferenciasActivas: PreferenciasVisuales = useMemo(() => {
-    if (esAdminActivo) {
-      return prefsAdmin;
-    }
-    if (usuarioGoogle && perfilActual) {
-      return perfilActual.preferencias;
-    }
-    return prefsDemo[integranteActivo] ?? PREFS_POR_DEFECTO;
-  }, [
-    esAdminActivo,
-    prefsAdmin,
-    usuarioGoogle,
-    perfilActual,
-    prefsDemo,
-    integranteActivo,
-  ]);
-
-  const esOscuro = preferenciasActivas.tema === "oscuro";
   const acentoActual = COLORES_ACENTO[preferenciasActivas.colorPrincipal];
 
-  const claseTamanoBase =
-    preferenciasActivas.tamanoFuente === "pequena"
-      ? "text-[13px]"
-      : preferenciasActivas.tamanoFuente === "grande"
-        ? "text-[16px]"
-        : "text-[15px]";
-
-  const nombreUsuarioActual = esAdminActivo
-    ? "Administrador"
-    : perfilActual?.apodo ||
-      (usuarioGoogle
-        ? usuarioGoogle.displayName?.trim() ||
-          usuarioGoogle.email?.split("@")[0]?.trim() ||
-          "Jugador"
-        : integranteActivo);
-
-  const avatarUsuarioActual = esAdminActivo
-    ? ""
-    : perfilActual?.avatarUrl ||
-      (usuarioGoogle ? (usuarioGoogle.photoURL ?? "") : "");
-
-  const simboloUsuarioActual = esAdminActivo
-    ? "🛡️"
-    : perfilActual
-      ? obtenerSimboloIcono(perfilActual.icono)
-      : modoDemoActivo && integranteActivo === "Usuario 1"
-        ? "♥"
-        : "★";
-
-  const colorIdentUsuarioActual: ColorAcentoId = esAdminActivo
-    ? "azul"
-    : perfilActual
-      ? perfilActual.colorIdentificativo
-      : modoDemoActivo && integranteActivo === "Usuario 1"
-        ? "rosa"
-        : "azul";
-
-  const etiquetaConectadoActual = useMemo(() => {
-    if (esAdminActivo) {
-      return "🛡️ Administrador [azul]";
-    }
-    return formatearEtiquetaConectado({
-      emailKey: emailKeyActual,
-      apodo: nombreUsuarioActual,
-      icono: perfilActual?.icono ?? "estrella",
-      colorIdentificativo: colorIdentUsuarioActual,
-    });
-  }, [
-    esAdminActivo,
-    emailKeyActual,
+  const {
+    busqueda,
+    setBusqueda,
+    filtroRapido,
+    setFiltroRapido,
+    ordenActual,
+    setOrdenActual,
+    mostrarFormJuego,
+    setMostrarFormJuego,
+    juegoSeleccionadoId,
+    setJuegoSeleccionadoId,
+    modalRuletaAbierto,
+    setModalRuletaAbierto,
+    modoRuletaActivo,
+    rotacionRuletaDeg,
+    girandoRuleta,
+    juegoGanadorRuleta,
+    setJuegoGanadorRuleta,
+    juegos,
+    cargandoLista,
+    refrescandoManual,
+    busquedaCatalogo,
+    setBusquedaCatalogo,
+    mostrarDesplegableCategorias,
+    setMostrarDesplegableCategorias,
+    filtroCategoriasNuevo,
+    setFiltroCategoriasNuevo,
+    mostrarDesplegableCategoriasEditar,
+    setMostrarDesplegableCategoriasEditar,
+    filtroCategoriasEditar,
+    setFiltroCategoriasEditar,
+    placeIdConsulta,
+    setPlaceIdConsulta,
+    buscandoPortada,
+    estadoPortada,
+    nuevoTitulo,
+    setNuevoTitulo,
+    categoriasSeleccionadasNuevo,
+    setCategoriasSeleccionadasNuevo,
+    nuevaImagenUrl,
+    setNuevaImagenUrl,
+    nuevoEsPendiente,
+    setNuevoEsPendiente,
+    creandoJuego,
+    puntajeMioDraft,
+    setPuntajeMioDraft,
+    opinionMiaDraft,
+    setOpinionMiaDraft,
+    imagenesEdicionDraft,
+    setImagenesEdicionDraft,
+    generosEdicionDraft,
+    placeIdsEdicionDraft,
+    setPlaceIdsEdicionDraft,
+    guardandoId,
+    catalogoCompleto,
+    sugerenciasCatalogo,
+    categoriasDisponibles,
+    categoriasFiltradasNuevo,
+    categoriasFiltradasEditar,
+    juegosJugados,
+    juegosPendientes,
+    juegosConImagen,
+    rankingOrdenado,
+    candidatosRuleta,
+    listaParaMostrar,
+    juegoDetalleActivo,
+    alternarCategoriaNuevo,
+    alternarCategoriaEditar,
+    manejarCrearJuego,
+    guardarCambiosJuego,
+    alternarPendiente,
+    eliminarJuego,
+    recargarJuegosManualmente,
+    seleccionarJuegoDelCatalogo,
+    manejarBuscarPortadaManual,
+    abrirModalRuleta,
+    girarRuletaAnimada,
+    cerrarModalRuleta,
+    cambiarModoRuleta,
+    seleccionarJuegoParaDetalle,
+    irAlJuegoGanador,
+  } = useJuegosYRuleta({
+    salaActiva,
+    tieneUsuarioSeleccionado,
     nombreUsuarioActual,
-    perfilActual?.icono,
+    simboloUsuarioActual,
     colorIdentUsuarioActual,
-  ]);
-
-  const catalogoCompleto = useMemo(() => {
-    const mapaTitulos = new Set<string>();
-    const mapaPlaceIds = new Set<string>();
-    const combinados: JuegoCatalogoRoblox[] = [];
-
-    for (const extra of juegosCatalogoExtra) {
-      const clave = normalizarClaveJuego(extra.titulo);
-      const pid = normalizarPlaceId(extra.placeId);
-      if (!clave) continue;
-      if (!mapaTitulos.has(clave) && (!pid || !mapaPlaceIds.has(pid))) {
-        mapaTitulos.add(clave);
-        if (pid) mapaPlaceIds.add(pid);
-        combinados.push(extra);
-      }
-    }
-
-    for (const base of CATALOGO_ROBLOX_100) {
-      const clave = normalizarClaveJuego(base.titulo);
-      const pid = normalizarPlaceId(base.placeId);
-      if (!clave) continue;
-      if (!mapaTitulos.has(clave) && (!pid || !mapaPlaceIds.has(pid))) {
-        mapaTitulos.add(clave);
-        if (pid) mapaPlaceIds.add(pid);
-        combinados.push(base);
-      }
-    }
-
-    return combinados;
-  }, [juegosCatalogoExtra]);
-
-  const mapaPlaceIdPorTitulo = useMemo(() => {
-    const mapa = new Map<string, string>();
-    for (const item of catalogoCompleto) {
-      const pid = normalizarPlaceId(item.placeId);
-      const clave = normalizarClaveJuego(item.titulo);
-      if (pid && clave) {
-        mapa.set(clave, pid);
-      }
-    }
-    return mapa;
-  }, [catalogoCompleto]);
-
-  const categoriasDisponibles = useMemo(() => {
-    const lista: string[] = [];
-    const vistas = new Set<string>();
-    const clavesReemplazadas = new Set<string>();
-    const clavesEliminadas = new Set<string>();
-
-    for (const extra of categoriasExtra) {
-      if (extra.eliminada) {
-        if (extra.reemplazaClave) clavesEliminadas.add(extra.reemplazaClave);
-        if (extra.nombre) clavesEliminadas.add(claveCategoria(extra.nombre));
-      } else if (extra.reemplazaClave) {
-        clavesReemplazadas.add(extra.reemplazaClave);
-      }
-    }
-
-    const agregarSiNoExiste = (raw: string, ignorarSiReemplazada = false) => {
-      const limpia = limpiarNombreCategoria(raw);
-      const clave = claveCategoria(limpia);
-      if (!limpia || !clave || clave === "general" || vistas.has(clave)) return;
-      if (clavesEliminadas.has(clave)) return;
-      if (ignorarSiReemplazada && clavesReemplazadas.has(clave)) return;
-      vistas.add(clave);
-      lista.push(limpia);
-    };
-
-    for (const base of CATEGORIAS_BASE_50) {
-      const claveBase = claveCategoria(base);
-      if (clavesEliminadas.has(claveBase)) continue;
-      const reemplazo = categoriasExtra.find(
-        (e) => !e.eliminada && e.reemplazaClave === claveBase,
-      );
-      if (reemplazo) {
-        agregarSiNoExiste(reemplazo.nombre, false);
-      } else {
-        agregarSiNoExiste(base, true);
-      }
-    }
-
-    for (const extra of categoriasExtra) {
-      if (!extra.eliminada) {
-        agregarSiNoExiste(extra.nombre, false);
-      }
-    }
-
-    for (const j of juegos) {
-      for (const parte of separarCategorias(j.genero)) {
-        agregarSiNoExiste(parte, true);
-      }
-    }
-
-    return lista;
-  }, [categoriasExtra, juegos]);
-
-  const categoriasFiltradasNuevo = useMemo(() => {
-    const q = claveCategoria(filtroCategoriasNuevo);
-    if (!q) return categoriasDisponibles;
-    return categoriasDisponibles.filter((cat) =>
-      claveCategoria(cat).includes(q),
-    );
-  }, [filtroCategoriasNuevo, categoriasDisponibles]);
-
-  const categoriasFiltradasEditar = useMemo(() => {
-    const q = claveCategoria(filtroCategoriasEditar);
-    if (!q) return categoriasDisponibles;
-    return categoriasDisponibles.filter((cat) =>
-      claveCategoria(cat).includes(q),
-    );
-  }, [filtroCategoriasEditar, categoriasDisponibles]);
-
-  const sugerenciasCatalogo = useMemo(() => {
-    const q = busquedaCatalogo.trim().toLowerCase();
-    if (!q) return catalogoCompleto.slice(0, 8);
-    return catalogoCompleto
-      .filter(
-        (j) =>
-          j.titulo.toLowerCase().includes(q) ||
-          j.categoria.toLowerCase().includes(q) ||
-          j.placeId.includes(q),
-      )
-      .slice(0, 8);
-  }, [busquedaCatalogo, catalogoCompleto]);
-
-  useEffect(() => {
-    function manejarClickFuera(event: MouseEvent) {
-      const target = event.target as Node;
-      if (
-        selectorCatNuevoRef.current &&
-        !selectorCatNuevoRef.current.contains(target)
-      ) {
-        setMostrarDesplegableCategorias(false);
-      }
-      if (
-        selectorCatEditarRef.current &&
-        !selectorCatEditarRef.current.contains(target)
-      ) {
-        setMostrarDesplegableCategoriasEditar(false);
-      }
-    }
-
-    document.addEventListener("mousedown", manejarClickFuera);
-    return () => document.removeEventListener("mousedown", manejarClickFuera);
-  }, []);
+    pestana,
+    setPestana,
+    categoriasExtra,
+    selectorCatNuevoRef,
+    selectorCatEditarRef,
+    setAvisoSala,
+    registrarActividadSala,
+  });
 
   useEffect(() => {
     if (!tieneUsuarioSeleccionado) return;
@@ -650,40 +406,6 @@ export default function HomePage() {
         setMensajeAdminCategorias(
           "Error al leer categorias_extra en Firestore. Revisá las reglas de seguridad.",
         );
-      },
-    );
-    return () => unsubscribe();
-  }, [tieneUsuarioSeleccionado]);
-
-  useEffect(() => {
-    if (!tieneUsuarioSeleccionado) return;
-    const unsubscribe = onSnapshot(
-      collection(db, "catalogo_juegos_extra"),
-      (snapshot) => {
-        const extras: JuegoCatalogoRoblox[] = snapshot.docs.map((d) => {
-          const data = d.data();
-          const placeId = normalizarPlaceId(String(data.placeId ?? ""));
-          const imagenGuardada = normalizarUrlSegura(
-            String(data.imagenUrl ?? ""),
-          );
-          return {
-            id: d.id,
-            titulo: String(data.titulo ?? "").trim(),
-            categoria:
-              unirCategoriasConBarras(
-                separarCategorias(String(data.categoria ?? "")),
-              ) || "General",
-            placeId,
-            universeId: String(data.universeId ?? "").trim(),
-            imagenOficialApi: imagenGuardada,
-            verificado: Boolean(placeId || imagenGuardada),
-            estadoVerificacion: "En catálogo",
-          };
-        });
-        setJuegosCatalogoExtra(extras);
-      },
-      (err) => {
-        console.error("Error leyendo catálogo extra:", err);
       },
     );
     return () => unsubscribe();
@@ -813,41 +535,6 @@ export default function HomePage() {
     } finally {
       setGuardandoLogroAdmin(false);
     }
-  }
-
-  function alternarCategoriaNuevo(categoria: string) {
-    const limpia = limpiarNombreCategoria(categoria);
-    const clave = claveCategoria(limpia);
-    if (!limpia || !clave) return;
-
-    setCategoriasSeleccionadasNuevo((prev) => {
-      const existe = prev.some((c) => claveCategoria(c) === clave);
-      if (existe) {
-        return prev.filter((c) => claveCategoria(c) !== clave);
-      }
-      return [...prev, limpia];
-    });
-  }
-
-  function alternarCategoriaEditar(juegoId: string, categoria: string) {
-    const limpia = limpiarNombreCategoria(categoria);
-    const clave = claveCategoria(limpia);
-    if (!limpia || !clave) return;
-
-    setGenerosEdicionDraft((prev) => {
-      const actualStr = prev[juegoId] ?? "";
-      const listaActual = separarCategorias(actualStr).filter(
-        (c) => claveCategoria(c) !== "general",
-      );
-      const existe = listaActual.some((c) => claveCategoria(c) === clave);
-      const siguienteLista = existe
-        ? listaActual.filter((c) => claveCategoria(c) !== clave)
-        : [...listaActual, limpia];
-      return {
-        ...prev,
-        [juegoId]: unirCategoriasConBarras(siguienteLista),
-      };
-    });
   }
 
   async function manejarAgregarCategoriaAdmin(e: React.FormEvent) {
@@ -1073,972 +760,19 @@ export default function HomePage() {
     }
   }
 
-  async function sincronizarJuegoEnCatalogoAutomatico(datos: {
-    titulo: string;
-    categoria: string;
-    placeId: string;
-    imagenUrl: string;
-  }) {
-    const tituloLimpio = datos.titulo.trim();
-    const claveTitulo = normalizarClaveJuego(tituloLimpio);
-    if (!claveTitulo) return;
-
-    const placeIdLimpio = normalizarPlaceId(datos.placeId);
-    const categoriaLimpia =
-      unirCategoriasConBarras(separarCategorias(datos.categoria)) || "General";
-    const imagenLimpia = normalizarUrlSegura(datos.imagenUrl);
-
-    const snapshotExtra = await getDocs(
-      collection(db, "catalogo_juegos_extra"),
-    );
-    const coincidenciaExtra = snapshotExtra.docs.find((d) => {
-      const data = d.data();
-      const claveDoc = normalizarClaveJuego(String(data.titulo ?? ""));
-      const pidDoc = normalizarPlaceId(String(data.placeId ?? ""));
-      return (
-        claveDoc === claveTitulo ||
-        (Boolean(placeIdLimpio) && Boolean(pidDoc) && pidDoc === placeIdLimpio)
-      );
-    });
-
-    if (coincidenciaExtra) {
-      const dataActual = coincidenciaExtra.data();
-      const actualizacion: Record<string, unknown> = {};
-      if (categoriaLimpia) {
-        actualizacion.categoria = categoriaLimpia;
-      }
-      if (placeIdLimpio) {
-        actualizacion.placeId = placeIdLimpio;
-      } else if (normalizarPlaceId(String(dataActual.placeId ?? ""))) {
-        actualizacion.placeId = normalizarPlaceId(
-          String(dataActual.placeId ?? ""),
-        );
-      }
-      if (imagenLimpia) {
-        actualizacion.imagenUrl = imagenLimpia;
-      }
-      if (Object.keys(actualizacion).length > 0) {
-        actualizacion.actualizadoEn = serverTimestamp();
-        await updateDoc(
-          doc(db, "catalogo_juegos_extra", coincidenciaExtra.id),
-          actualizacion,
-        );
-      }
-      return;
-    }
-
-    const existeEnCatalogoBase = CATALOGO_ROBLOX_100.some((base) => {
-      const claveBase = normalizarClaveJuego(base.titulo);
-      const pidBase = normalizarPlaceId(base.placeId);
-      return (
-        claveBase === claveTitulo ||
-        (Boolean(placeIdLimpio) &&
-          Boolean(pidBase) &&
-          pidBase === placeIdLimpio)
-      );
-    });
-
-    if (existeEnCatalogoBase) {
-      return;
-    }
-
-    await addDoc(collection(db, "catalogo_juegos_extra"), {
-      titulo: tituloLimpio,
-      tituloClave: claveTitulo,
-      categoria: categoriaLimpia,
-      placeId: placeIdLimpio,
-      imagenUrl: imagenLimpia,
-      creadoEn: serverTimestamp(),
-    });
-  }
-
-  async function registrarActividadSala(salaId: string, texto: string) {
-    const nuevoEvento: EventoSala = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      actor: nombreUsuarioActual,
-      simbolo: simboloUsuarioActual,
-      texto,
-      hora: obtenerHoraActual(),
-    };
-
-    setSalaActiva((prev) =>
-      prev && prev.id === salaId
-        ? {
-            ...prev,
-            actividadReciente: [nuevoEvento, ...prev.actividadReciente].slice(
-              0,
-              12,
-            ),
-          }
-        : prev,
-    );
-
-    try {
-      const salaRef = doc(db, "salas_gaming", salaId);
-      await runTransaction(db, async (transaction) => {
-        const snap = await transaction.get(salaRef);
-        if (!snap.exists()) return;
-        const prevEventos = normalizarActividad(snap.data().actividadReciente);
-        transaction.update(salaRef, {
-          actividadReciente: [nuevoEvento, ...prevEventos].slice(0, 12),
-        });
-      });
-    } catch (err) {
-      console.error("No se pudo registrar actividad en la sala:", err);
-    }
-  }
-
-  async function consultarPortadaPorPlaceId(placeId: string): Promise<string> {
-    const limpio = normalizarPlaceId(placeId);
-    if (!limpio) return "";
-    try {
-      const resp = await fetch(
-        `/api/roblox-thumbnail?placeId=${encodeURIComponent(limpio)}`,
-      );
-      if (!resp.ok) return "";
-      const data = await resp.json();
-      return typeof data?.imageUrl === "string"
-        ? normalizarUrlSegura(data.imageUrl)
-        : "";
-    } catch {
-      return "";
-    }
-  }
-
-  async function seleccionarJuegoDelCatalogo(juego: JuegoCatalogoRoblox) {
-    const pid = normalizarPlaceId(juego.placeId);
-    setNuevoTitulo(juego.titulo);
-    const partesCat = separarCategorias(juego.categoria).filter(
-      (c) => claveCategoria(c) !== "general",
-    );
-    setCategoriasSeleccionadasNuevo(partesCat);
-    setMostrarDesplegableCategorias(false);
-    setPlaceIdConsulta(pid);
-    setEstadoPortada("");
-
-    if (pid) {
-      setBuscandoPortada(true);
-      const urlOficial = await consultarPortadaPorPlaceId(pid);
-      setBuscandoPortada(false);
-      if (urlOficial) {
-        setNuevaImagenUrl(urlOficial);
-        setEstadoPortada("Portada oficial cargada automáticamente.");
-        return;
-      }
-    }
-
-    const portadaCatalogo = normalizarUrlSegura(juego.imagenOficialApi ?? "");
-    if (portadaCatalogo) {
-      setNuevaImagenUrl(portadaCatalogo);
-      setEstadoPortada("Portada del catálogo cargada.");
-      return;
-    }
-
-    setNuevaImagenUrl("");
-    setEstadoPortada(
-      juego.verificado
-        ? "No se pudo cargar la portada ahora; podés pegar una URL con https://."
-        : "Este juego aún no tiene Place ID verificado: ingresá un Place ID o URL con https://.",
-    );
-  }
-
-  async function manejarBuscarPortadaManual() {
-    setEstadoPortada("");
-    const limpio = normalizarPlaceId(placeIdConsulta);
-    if (!limpio) {
-      setEstadoPortada(
-        "Ingresá un ID numérico de experiencia o pegá el link del juego de Roblox.",
-      );
-      return;
-    }
-    setPlaceIdConsulta(limpio);
-    setBuscandoPortada(true);
-    const urlOficial = await consultarPortadaPorPlaceId(limpio);
-    setBuscandoPortada(false);
-    if (urlOficial) {
-      setNuevaImagenUrl(urlOficial);
-      setEstadoPortada("Portada oficial encontrada.");
-    } else {
-      setEstadoPortada("No se encontró portada para ese Place ID.");
-    }
-  }
-
-  async function sincronizarConectadoEnSalaTransaccion(
-    salaId: string,
-    etiqueta: string,
-    emailKey: string,
-    apodo: string,
-  ): Promise<string[]> {
-    const salaRef = doc(db, "salas_gaming", salaId);
-    return await runTransaction(db, async (transaction) => {
-      const snap = await transaction.get(salaRef);
-      if (!snap.exists()) return [etiqueta];
-      const actuales = Array.isArray(snap.data().conectados)
-        ? snap.data().conectados.map((u: unknown) => String(u))
-        : [];
-      const actualizada = sincronizarListaConectados(
-        actuales,
-        etiqueta,
-        emailKey,
-        apodo,
-      );
-      transaction.update(salaRef, { conectados: actualizada });
-      return actualizada;
-    });
-  }
-
-  function abrirPanelConfiguracion() {
-    if (esAdminActivo) {
-      setApodoDraft("Administrador");
-      setAvatarUrlDraft("");
-      setIconoDraft("estrella");
-      setColorIdentDraft("azul");
-      setColorPrincipalDraft(prefsAdmin.colorPrincipal);
-      setTemaDraft(prefsAdmin.tema);
-      setTamanoFuenteDraft(prefsAdmin.tamanoFuente);
-    } else if (perfilActual) {
-      setApodoDraft(perfilActual.apodo);
-      setAvatarUrlDraft(perfilActual.avatarUrl);
-      setIconoDraft(perfilActual.icono);
-      setColorIdentDraft(perfilActual.colorIdentificativo);
-      setColorPrincipalDraft(perfilActual.preferencias.colorPrincipal);
-      setTemaDraft(perfilActual.preferencias.tema);
-      setTamanoFuenteDraft(perfilActual.preferencias.tamanoFuente);
-    } else if (usuarioGoogle) {
-      setApodoDraft(
-        usuarioGoogle.displayName?.trim() ||
-          usuarioGoogle.email?.split("@")[0]?.trim() ||
-          "Jugador",
-      );
-      setAvatarUrlDraft(normalizarUrlSegura(usuarioGoogle.photoURL ?? ""));
-      setIconoDraft("estrella");
-      setColorIdentDraft("violeta");
-      setColorPrincipalDraft(preferenciasActivas.colorPrincipal);
-      setTemaDraft(preferenciasActivas.tema);
-      setTamanoFuenteDraft(preferenciasActivas.tamanoFuente);
-    } else {
-      const actualDemo = prefsDemo[integranteActivo] ?? PREFS_POR_DEFECTO;
-      setApodoDraft(integranteActivo);
-      setAvatarUrlDraft("");
-      setIconoDraft(integranteActivo === "Usuario 1" ? "corazon" : "estrella");
-      setColorIdentDraft(integranteActivo === "Usuario 1" ? "rosa" : "azul");
-      setColorPrincipalDraft(actualDemo.colorPrincipal);
-      setTemaDraft(actualDemo.tema);
-      setTamanoFuenteDraft(actualDemo.tamanoFuente);
-    }
-    setErrorPerfil("");
-    setMensajeGuardadoConfig("");
-    setPanelConfigAbierto(true);
-  }
-
-  async function cargarOCrearPerfilUnicoPorGmail(user: User) {
-    const emailKey = normalizarEmail(user.email);
-    const apodoInicial =
-      user.displayName?.trim() ||
-      (emailKey ? emailKey.split("@")[0] : "") ||
-      "Jugador";
-    const fotoInicial = normalizarUrlSegura(user.photoURL ?? "");
-
-    if (emailKey) {
-      try {
-        const refPerfil = doc(
-          db,
-          "perfiles_gmail",
-          idSeguroDocumento(emailKey),
-        );
-        const snap = await getDoc(refPerfil);
-        if (snap.exists()) {
-          const data = snap.data();
-          const perfilExistente: PerfilJugador = {
-            emailKey,
-            apodo: String(data.apodo ?? apodoInicial).trim() || apodoInicial,
-            avatarUrl: normalizarUrlSegura(
-              String(data.avatarUrl ?? fotoInicial),
-            ),
-            icono: normalizarIcono(data.icono),
-            colorIdentificativo: normalizarColor(
-              data.colorIdentificativo ?? data.color,
-            ),
-            preferencias: normalizarPreferencias(data.preferencias),
-          };
-          setPerfilActual(perfilExistente);
-          try {
-            window.localStorage.setItem(
-              `${STORAGE_PERFIL_EMAIL_PREFIX}${emailKey}`,
-              JSON.stringify(perfilExistente),
-            );
-          } catch {
-            // ignorar
-          }
-          return;
-        }
-      } catch (err) {
-        console.error("Error leyendo perfil por email en Firestore:", err);
-      }
-
-      try {
-        const localRaw = window.localStorage.getItem(
-          `${STORAGE_PERFIL_EMAIL_PREFIX}${emailKey}`,
-        );
-        if (localRaw) {
-          const parsed = JSON.parse(localRaw) as Partial<PerfilJugador> & {
-            color?: unknown;
-          };
-          const perfilLocal: PerfilJugador = {
-            emailKey,
-            apodo: String(parsed.apodo ?? apodoInicial).trim() || apodoInicial,
-            avatarUrl: normalizarUrlSegura(
-              String(parsed.avatarUrl ?? fotoInicial),
-            ),
-            icono: normalizarIcono(parsed.icono),
-            colorIdentificativo: normalizarColor(
-              parsed.colorIdentificativo ?? parsed.color,
-            ),
-            preferencias: normalizarPreferencias(parsed.preferencias),
-          };
-          setPerfilActual(perfilLocal);
-          return;
-        }
-      } catch {
-        // ignorar
-      }
-    }
-
-    const perfilNuevo: PerfilJugador = {
-      emailKey,
-      apodo: apodoInicial.slice(0, 24),
-      avatarUrl: fotoInicial,
-      icono: "estrella",
-      colorIdentificativo: "violeta",
-      preferencias: { ...PREFS_POR_DEFECTO },
-    };
-
-    setPerfilActual(perfilNuevo);
-
-    if (emailKey) {
-      try {
-        window.localStorage.setItem(
-          `${STORAGE_PERFIL_EMAIL_PREFIX}${emailKey}`,
-          JSON.stringify(perfilNuevo),
-        );
-      } catch {
-        // ignorar
-      }
-      setDoc(
-        doc(db, "perfiles_gmail", idSeguroDocumento(emailKey)),
-        {
-          email: emailKey,
-          apodo: perfilNuevo.apodo,
-          avatarUrl: perfilNuevo.avatarUrl,
-          icono: perfilNuevo.icono,
-          colorIdentificativo: perfilNuevo.colorIdentificativo,
-          preferencias: perfilNuevo.preferencias,
-          actualizadoEn: serverTimestamp(),
-        },
-        { merge: true },
-      ).catch((err) =>
-        console.error("No se pudo guardar perfil inicial en Firestore:", err),
-      );
-    }
-  }
-
-  useEffect(() => {
-    try {
-      const adminGuardado = window.sessionStorage.getItem(STORAGE_ADMIN_KEY);
-      if (adminGuardado === "true") {
-        setEsAdminActivo(true);
-      }
-
-      const demoGuardado = window.sessionStorage.getItem(STORAGE_DEMO_USER_KEY);
-      if (demoGuardado === "Usuario 1" || demoGuardado === "Usuario 2") {
-        setModoDemoActivo(true);
-        setIntegranteActivo(demoGuardado);
-      }
-
-      const salaGuardadaRaw = window.sessionStorage.getItem(
-        STORAGE_SALA_ACTIVA_KEY,
-      );
-      if (salaGuardadaRaw) {
-        const parsed = JSON.parse(salaGuardadaRaw) as SalaGaming;
-        if (parsed && parsed.id && parsed.nombre) {
-          setSalaActiva({
-            id: parsed.id,
-            nombre: parsed.nombre,
-            contrasena: parsed.contrasena ?? "",
-            creadaPor: parsed.creadaPor ?? "",
-            conectados: Array.isArray(parsed.conectados)
-              ? parsed.conectados.map((u: unknown) => String(u))
-              : [],
-            actividadReciente: normalizarActividad(parsed.actividadReciente),
-          });
-        }
-      }
-    } catch (error) {
-      console.error("Error al restaurar sesión:", error);
-    }
-  }, []);
-
-  useEffect(() => {
-    getRedirectResult(auth)
-      .then((resultado) => {
-        if (resultado?.user) {
-          setEsAdminActivo(false);
-          setModoDemoActivo(false);
-          setSalaActiva(null);
-          cargarOCrearPerfilUnicoPorGmail(resultado.user);
-        }
-      })
-      .catch((err: any) => {
-        console.error("Error al obtener resultado de redirección:", err);
-        if (err?.code) {
-          setErrorAuth(`Error de autenticación con Google (${err.code}).`);
-        }
-      });
-
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setUsuarioGoogle(user);
-      setAuthListo(true);
-
-      if (user) {
-        cargarOCrearPerfilUnicoPorGmail(user);
-      } else {
-        setPerfilActual(null);
-      }
-    });
-    return () => unsubscribe();
-  }, []);
-
-  useEffect(() => {
-    try {
-      if (esAdminActivo) {
-        window.sessionStorage.setItem(STORAGE_ADMIN_KEY, "true");
-      } else {
-        window.sessionStorage.removeItem(STORAGE_ADMIN_KEY);
-      }
-    } catch {
-      // ignorar
-    }
-  }, [esAdminActivo]);
-
-  useEffect(() => {
-    try {
-      if (modoDemoActivo) {
-        window.sessionStorage.setItem(STORAGE_DEMO_USER_KEY, integranteActivo);
-      } else {
-        window.sessionStorage.removeItem(STORAGE_DEMO_USER_KEY);
-      }
-    } catch {
-      // ignorar
-    }
-  }, [modoDemoActivo, integranteActivo]);
-
-  useEffect(() => {
-    try {
-      if (salaActiva) {
-        window.sessionStorage.setItem(
-          STORAGE_SALA_ACTIVA_KEY,
-          JSON.stringify(salaActiva),
-        );
-      } else {
-        window.sessionStorage.removeItem(STORAGE_SALA_ACTIVA_KEY);
-      }
-    } catch {
-      // ignorar
-    }
-  }, [salaActiva]);
-
-  async function manejarGuardarConfiguracion(e: React.FormEvent) {
-    e.preventDefault();
-    setErrorPerfil("");
-    setMensajeGuardadoConfig("");
-
-    const apodoLimpio = apodoDraft.trim();
-    if (!apodoLimpio) {
-      setErrorPerfil("Escribí un apodo para tu perfil.");
-      return;
-    }
-
-    const avatarCrudo = avatarUrlDraft.trim();
-    const avatarValidado = normalizarUrlSegura(avatarCrudo);
-    if (avatarCrudo && !avatarValidado) {
-      setErrorPerfil(
-        "Ingresá una URL válida con https:// o dejá el campo vacío.",
-      );
-      return;
-    }
-
-    setGuardandoPerfil(true);
-    try {
-      const nuevasPrefs: PreferenciasVisuales = {
-        colorPrincipal: colorPrincipalDraft,
-        tema: temaDraft,
-        tamanoFuente: tamanoFuenteDraft,
-      };
-
-      if (esAdminActivo) {
-        setPrefsAdmin(nuevasPrefs);
-      } else if (usuarioGoogle) {
-        const perfilEditado: PerfilJugador = {
-          emailKey: emailKeyActual,
-          apodo: apodoLimpio.slice(0, 24),
-          avatarUrl: avatarValidado,
-          icono: iconoDraft,
-          colorIdentificativo: colorIdentDraft,
-          preferencias: nuevasPrefs,
-        };
-
-        setPerfilActual(perfilEditado);
-
-        if (emailKeyActual) {
-          try {
-            window.localStorage.setItem(
-              `${STORAGE_PERFIL_EMAIL_PREFIX}${emailKeyActual}`,
-              JSON.stringify(perfilEditado),
-            );
-          } catch {
-            // ignorar
-          }
-
-          await setDoc(
-            doc(db, "perfiles_gmail", idSeguroDocumento(emailKeyActual)),
-            {
-              email: emailKeyActual,
-              apodo: perfilEditado.apodo,
-              avatarUrl: perfilEditado.avatarUrl,
-              icono: perfilEditado.icono,
-              colorIdentificativo: perfilEditado.colorIdentificativo,
-              preferencias: perfilEditado.preferencias,
-              actualizadoEn: serverTimestamp(),
-            },
-            { merge: true },
-          );
-        }
-
-        if (salaActiva) {
-          const etiquetaActualizada = formatearEtiquetaConectado(perfilEditado);
-          await sincronizarConectadoEnSalaTransaccion(
-            salaActiva.id,
-            etiquetaActualizada,
-            emailKeyActual,
-            perfilEditado.apodo,
-          );
-        }
-      } else {
-        setPrefsDemo((prev) => ({
-          ...prev,
-          [integranteActivo]: nuevasPrefs,
-        }));
-      }
-
-      setMensajeGuardadoConfig("Preferencias guardadas para tu cuenta.");
-      setTimeout(() => {
-        setPanelConfigAbierto(false);
-        setMensajeGuardadoConfig("");
-      }, 550);
-    } catch (err) {
-      console.error("Error al guardar configuración:", err);
-      setErrorPerfil("No se pudieron guardar los cambios.");
-    } finally {
-      setGuardandoPerfil(false);
-    }
-  }
-
-  async function cargarSalasDisponibles() {
-    setCargandoSalas(true);
-    try {
-      const snapshot = await getDocs(collection(db, "salas_gaming"));
-      const lista: SalaGaming[] = snapshot.docs.map((documento) => {
-        const data = documento.data();
-        return {
-          id: documento.id,
-          nombre: String(data.nombre ?? ""),
-          contrasena: String(data.contrasena ?? ""),
-          creadaPor: String(data.creadaPor ?? ""),
-          conectados: Array.isArray(data.conectados)
-            ? data.conectados.map((u: unknown) => String(u))
-            : [],
-          actividadReciente: normalizarActividad(data.actividadReciente),
-        };
-      });
-      setSalasGuardadas(lista);
-    } catch (error) {
-      console.error("Error al cargar salas:", error);
-    } finally {
-      setCargandoSalas(false);
-    }
-  }
-
-  useEffect(() => {
-    if (tieneUsuarioSeleccionado && !salaActiva) {
-      cargarSalasDisponibles();
-    }
-  }, [tieneUsuarioSeleccionado, salaActiva]);
-
-  useEffect(() => {
-    if (!salaActiva || !tieneUsuarioSeleccionado) return;
-
-    const salaRef = doc(db, "salas_gaming", salaActiva.id);
-
-    sincronizarConectadoEnSalaTransaccion(
-      salaActiva.id,
-      etiquetaConectadoActual,
-      emailKeyActual,
-      nombreUsuarioActual,
-    ).catch((err) =>
-      console.error("No se pudo sincronizar usuario conectado:", err),
-    );
-    const usuarioAuth = auth.currentUser;
-    if (usuarioAuth) {
-      usuarioAuth
-        .getIdToken()
-        .then((idToken) =>
-          fetch("/api/salas/unirse", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${idToken}`,
-            },
-            body: JSON.stringify({ salaId: salaActiva.id }),
-          }),
-        )
-        .catch((err) => {
-          console.error("No se pudo sincronizar membresía de sala:", err);
-        });
-    }
-    const unsubSala = onSnapshot(salaRef, (snap) => {
-      if (!snap.exists()) return;
-      const data = snap.data();
-      setSalaActiva((prev) =>
-        prev
-          ? {
-              ...prev,
-              nombre: String(data.nombre ?? prev.nombre),
-              contrasena: String(data.contrasena ?? prev.contrasena),
-              creadaPor: String(data.creadaPor ?? prev.creadaPor),
-              conectados: Array.isArray(data.conectados)
-                ? data.conectados.map((u: unknown) => String(u))
-                : prev.conectados,
-              actividadReciente: normalizarActividad(data.actividadReciente),
-            }
-          : null,
-      );
-    });
-
-    return () => unsubSala();
-  }, [
-    salaActiva?.id,
-    tieneUsuarioSeleccionado,
-    etiquetaConectadoActual,
+  const { manejarEliminarSala, expulsarJugadorDeSala } = useGestionSalas({
+    salaActiva,
+    setSalaActiva,
+    setSalasGuardadas,
+    setEliminandoSalaId,
+    setConfirmarEliminarSalaId,
+    setErrorUnirseSala,
+    setAvisoSala,
+    esAdminActivo,
     emailKeyActual,
     nombreUsuarioActual,
-  ]);
-
-  function aplicarSnapshotJuegos(
-    docs: Array<{ id: string; data: () => Record<string, unknown> }>,
-  ) {
-    const lista: JuegoRoblox[] = docs
-      .map((documento) => {
-        const data = documento.data();
-        const creadoEnObj = data.creadoEn as { toMillis?: () => number } | null;
-        const creadoEnMs =
-          creadoEnObj && typeof creadoEnObj.toMillis === "function"
-            ? creadoEnObj.toMillis()
-            : 0;
-        const titulo = String(data.titulo ?? "");
-        const placeIdGuardado = normalizarPlaceId(String(data.placeId ?? ""));
-        const placeIdResuelto =
-          placeIdGuardado ||
-          mapaPlaceIdPorTitulo.get(normalizarClaveJuego(titulo)) ||
-          "";
-        const generoFormateado =
-          unirCategoriasConBarras(
-            separarCategorias(String(data.genero ?? "")),
-          ) || "General";
-
-        return {
-          id: documento.id,
-          salaId: String(data.salaId ?? ""),
-          titulo,
-          genero: generoFormateado,
-          placeId: placeIdResuelto,
-          imagenUrl: normalizarUrlSegura(String(data.imagenUrl ?? "")),
-          pendiente: Boolean(data.pendiente ?? false),
-          calificaciones: extraerCalificacionesDesdeDoc(data),
-          creadoEnMs,
-        };
-      })
-      .sort((a, b) => b.creadoEnMs - a.creadoEnMs);
-
-    setJuegos(lista);
-
-    setPuntajeMioDraft((prev) => {
-      const next = { ...prev };
-      for (const item of lista) {
-        const actual = item.calificaciones[nombreUsuarioActual];
-        if (next[item.id] === undefined) {
-          next[item.id] = actual?.puntaje ?? 0;
-        }
-      }
-      return next;
-    });
-
-    setOpinionMiaDraft((prev) => {
-      const next = { ...prev };
-      for (const item of lista) {
-        const actual = item.calificaciones[nombreUsuarioActual];
-        if (next[item.id] === undefined) {
-          next[item.id] = actual?.opinion ?? "";
-        }
-      }
-      return next;
-    });
-
-    setImagenesEdicionDraft((prev) => {
-      const next = { ...prev };
-      for (const item of lista) {
-        if (next[item.id] === undefined) {
-          next[item.id] = item.imagenUrl;
-        }
-      }
-      return next;
-    });
-
-    setGenerosEdicionDraft((prev) => {
-      const next = { ...prev };
-      for (const item of lista) {
-        if (next[item.id] === undefined) {
-          next[item.id] = item.genero;
-        }
-      }
-      return next;
-    });
-
-    setPlaceIdsEdicionDraft((prev) => {
-      const next = { ...prev };
-      for (const item of lista) {
-        if (next[item.id] === undefined) {
-          next[item.id] = item.placeId;
-        }
-      }
-      return next;
-    });
-  }
-
-  useEffect(() => {
-    if (!salaActiva) {
-      setJuegos([]);
-      return;
-    }
-
-    setCargandoLista(true);
-    const consulta = query(
-      collection(db, "juegos_roblox"),
-      where("salaId", "==", salaActiva.id),
-    );
-
-    const unsubscribe = onSnapshot(
-      consulta,
-      (snapshot) => {
-        aplicarSnapshotJuegos(snapshot.docs);
-        setCargandoLista(false);
-      },
-      (error) => {
-        console.error("Error al escuchar juegos de la sala:", error);
-        setAvisoSala("No se pudieron cargar los juegos en tiempo real.");
-        setCargandoLista(false);
-      },
-    );
-
-    return () => unsubscribe();
-  }, [salaActiva?.id, mapaPlaceIdPorTitulo]);
-
-  async function recargarJuegosManualmente() {
-    if (!salaActiva) return;
-    setAvisoSala("");
-    setRefrescandoManual(true);
-    try {
-      const consulta = query(
-        collection(db, "juegos_roblox"),
-        where("salaId", "==", salaActiva.id),
-      );
-      const snapshot = await getDocs(consulta);
-      aplicarSnapshotJuegos(snapshot.docs);
-    } catch (error) {
-      console.error("Error al recargar juegos:", error);
-      setAvisoSala("No se pudo actualizar la lista de juegos.");
-    } finally {
-      setRefrescandoManual(false);
-    }
-  }
-
-  async function manejarContinuarConGoogle(forzarSelectorCuenta = false) {
-    setErrorAuth("");
-    setIniciandoGoogle(true);
-    try {
-      if (forzarSelectorCuenta && auth.currentUser) {
-        await signOut(auth);
-      }
-      const proveedor = new GoogleAuthProvider();
-      proveedor.setCustomParameters({ prompt: "select_account" });
-      try {
-        const credencial = await signInWithPopup(auth, proveedor);
-        setEsAdminActivo(false);
-        setModoDemoActivo(false);
-        setSalaActiva(null);
-        await cargarOCrearPerfilUnicoPorGmail(credencial.user);
-      } catch (popupError: any) {
-        const codigo = popupError?.code || "";
-        const esFalloMovil = [
-          "auth/popup-blocked",
-          "auth/popup-closed-by-user",
-          "auth/cancelled-popup-request",
-          "auth/operation-not-supported-in-this-environment",
-        ].includes(codigo);
-
-        if (esFalloMovil) {
-          await signInWithRedirect(auth, proveedor);
-          return;
-        }
-
-        console.error("Error al iniciar sesión con Google:", popupError);
-        setErrorAuth(
-          codigo
-            ? `No se pudo completar el inicio con Google (${codigo}).`
-            : "No se pudo completar el inicio con Google. Podés usar correo y contraseña o la demo abajo.",
-        );
-      }
-    } catch (error: any) {
-      console.error("Error general al continuar con Google:", error);
-      const codigo = error?.code || "";
-      setErrorAuth(
-        codigo
-          ? `Error al conectar con Google (${codigo}).`
-          : "No se pudo completar el inicio con Google. Podés usar correo y contraseña o la demo abajo.",
-      );
-    } finally {
-      setIniciandoGoogle(false);
-    }
-  }
-
-  async function manejarSubmitCorreo(e: React.FormEvent) {
-    e.preventDefault();
-    setErrorAuth("");
-
-    const correoLimpio = emailCorreo.trim().toLowerCase();
-    if (!correoLimpio || !passwordCorreo) {
-      setErrorAuth("Completá tu correo electrónico y contraseña.");
-      return;
-    }
-
-    setEnviandoCorreo(true);
-    try {
-      const credencial =
-        modoAuthCorreo === "registro"
-          ? await createUserWithEmailAndPassword(
-              auth,
-              correoLimpio,
-              passwordCorreo,
-            )
-          : await signInWithEmailAndPassword(
-              auth,
-              correoLimpio,
-              passwordCorreo,
-            );
-
-      setEsAdminActivo(false);
-      setModoDemoActivo(false);
-      setSalaActiva(null);
-      await cargarOCrearPerfilUnicoPorGmail(credencial.user);
-
-      const apodoCustom = apodoRegistroCorreo.trim().slice(0, 24);
-      if (
-        modoAuthCorreo === "registro" &&
-        apodoCustom &&
-        credencial.user.email
-      ) {
-        const emailKey = normalizarEmail(credencial.user.email);
-        const perfilInicial: PerfilJugador = {
-          emailKey,
-          apodo: apodoCustom,
-          avatarUrl: normalizarUrlSegura(credencial.user.photoURL ?? ""),
-          icono: "estrella",
-          colorIdentificativo: "violeta",
-          preferencias: { ...PREFS_POR_DEFECTO },
-        };
-        setPerfilActual(perfilInicial);
-        try {
-          window.localStorage.setItem(
-            `${STORAGE_PERFIL_EMAIL_PREFIX}${emailKey}`,
-            JSON.stringify(perfilInicial),
-          );
-        } catch {
-          // ignorar
-        }
-        await setDoc(
-          doc(db, "perfiles_gmail", idSeguroDocumento(emailKey)),
-          {
-            email: emailKey,
-            apodo: perfilInicial.apodo,
-            avatarUrl: perfilInicial.avatarUrl,
-            icono: perfilInicial.icono,
-            colorIdentificativo: perfilInicial.colorIdentificativo,
-            preferencias: perfilInicial.preferencias,
-            actualizadoEn: serverTimestamp(),
-          },
-          { merge: true },
-        );
-      }
-
-      setPasswordCorreo("");
-      setApodoRegistroCorreo("");
-    } catch (error: unknown) {
-      const codigo =
-        error && typeof error === "object" && "code" in error
-          ? String((error as { code?: string }).code ?? "")
-          : "";
-      if (codigo === "auth/email-already-in-use") {
-        setErrorAuth(
-          "Ese correo ya está registrado. Cambiá a 'Iniciar sesión'.",
-        );
-      } else if (codigo === "auth/weak-password") {
-        setErrorAuth("La contraseña debe tener al menos 6 caracteres.");
-      } else if (
-        codigo === "auth/invalid-credential" ||
-        codigo === "auth/user-not-found"
-      ) {
-        setErrorAuth(
-          "Correo o contraseña incorrectos, o cuenta no registrada.",
-        );
-      } else {
-        setErrorAuth("No se pudo autenticar con correo y contraseña.");
-      }
-    } finally {
-      setEnviandoCorreo(false);
-    }
-  }
-
-  function manejarIngresarAdmin(e: React.FormEvent) {
-    e.preventDefault();
-    setErrorAuth("");
-
-    if (claveAdminIngresada.trim() !== CLAVE_ADMIN) {
-      setErrorAuth("Contraseña de administrador incorrecta.");
-      return;
-    }
-
-    setEsAdminActivo(true);
-    setModoDemoActivo(false);
-    setSalaActiva(null);
-    setClaveAdminIngresada("");
-    setMostrarInputAdmin(false);
-    setVerClaveAdmin(false);
-
-    try {
-      window.sessionStorage.setItem(STORAGE_ADMIN_KEY, "true");
-    } catch {
-      // ignorar
-    }
-  }
+    registrarActividadSala,
+  });
 
   async function manejarSalirAlInicio() {
     setErrorAuth("");
@@ -2055,93 +789,9 @@ export default function HomePage() {
     setClaveAdminIngresada("");
     setVerClaveAdmin(false);
     setVerClaveUnirseSala(false);
-    if (usuarioGoogle) {
-      await signOut(auth);
-    }
+    await cerrarSesionGoogle();
     setModoDemoActivo(false);
-    try {
-      window.sessionStorage.removeItem(STORAGE_ADMIN_KEY);
-      window.sessionStorage.removeItem(STORAGE_DEMO_USER_KEY);
-      window.sessionStorage.removeItem(STORAGE_SALA_ACTIVA_KEY);
-    } catch {
-      // ignorar
-    }
-  }
-
-  function puedeGestionarSala(sala: SalaGaming | null | undefined): boolean {
-    if (!sala) return false;
-
-    const uidActual = auth.currentUser?.uid || "";
-    const tieneEsquemaMembresia =
-      Boolean(sala.creadorUid) ||
-      (sala.miembros !== undefined && Object.keys(sala.miembros).length > 0);
-
-    if (tieneEsquemaMembresia) {
-      if (!uidActual) return false;
-      if (sala.creadorUid === uidActual) return true;
-      return sala.miembros?.[uidActual] === "admin";
-    }
-
-    const creadorParsed = parsearEtiquetaConectado(sala.creadaPor || "Usuario");
-    return (
-      esAdminActivo ||
-      (emailKeyActual
-        ? Boolean(creadorParsed.emailKey) &&
-          creadorParsed.emailKey === emailKeyActual
-        : creadorParsed.apodo.trim().toLowerCase() ===
-          nombreUsuarioActual.trim().toLowerCase())
-    );
-  }
-  async function manejarEliminarSala(sala: SalaGaming) {
-    if (!puedeGestionarSala(sala)) {
-      setErrorUnirseSala(
-        "Solo el creador o un administrador de la sala puede eliminarla.",
-      );
-      return;
-    }
-
-    setEliminandoSalaId(sala.id);
-    try {
-      const idToken = await auth.currentUser?.getIdToken();
-      if (!idToken) {
-        setErrorUnirseSala("Debés iniciar sesión para eliminar una sala.");
-        return;
-      }
-
-      const res = await fetch("/api/salas/eliminar", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: JSON.stringify({ salaId: sala.id }),
-      });
-
-      const data = (await res.json()) as { ok?: boolean; error?: string };
-      if (!res.ok || !data.ok) {
-        setErrorUnirseSala(
-          data.error || "No se pudo eliminar la sala en el servidor.",
-        );
-        return;
-      }
-
-      setSalasGuardadas((prev) => prev.filter((s) => s.id !== sala.id));
-      setConfirmarEliminarSalaId(null);
-
-      if (salaActiva?.id === sala.id) {
-        setSalaActiva(null);
-        try {
-          window.sessionStorage.removeItem(STORAGE_SALA_ACTIVA_KEY);
-        } catch {
-          // ignorar
-        }
-      }
-    } catch (error) {
-      console.error("Error al eliminar la sala:", error);
-      setErrorUnirseSala("No se pudo eliminar la sala.");
-    } finally {
-      setEliminandoSalaId(null);
-    }
+    limpiarStorageSesion();
   }
 
   function generarContrasenaAleatoria(longitud = 8): string {
@@ -2188,13 +838,7 @@ export default function HomePage() {
         return;
       }
 
-      const eventoInicial: EventoSala = {
-        id: `${Date.now()}-init`,
-        actor: nombreUsuarioActual,
-        simbolo: simboloUsuarioActual,
-        texto: `creó la sala "${nombreLimpio}"`,
-        hora: obtenerHoraActual(),
-      };
+      const eventoInicial = crearEventoSala(`creó la sala "${nombreLimpio}"`);
 
       const docRef = await addDoc(collection(db, "salas_gaming"), {
         nombre: nombreLimpio,
@@ -2288,445 +932,6 @@ export default function HomePage() {
       setUniendoSala(false);
     }
   }
-
-  async function manejarCrearJuego(e: React.FormEvent) {
-    e.preventDefault();
-    if (!salaActiva || !nuevoTitulo.trim()) return;
-    setAvisoSala("");
-
-    const tituloLimpio = nuevoTitulo.trim();
-    const claveTitulo = normalizarClaveJuego(tituloLimpio);
-    const generoLimpio =
-      unirCategoriasConBarras(categoriasSeleccionadasNuevo) || "General";
-    const imagenCruda = nuevaImagenUrl.trim();
-    const imagenLimpia = normalizarUrlSegura(imagenCruda);
-    const placeIdLimpio =
-      normalizarPlaceId(placeIdConsulta) ||
-      mapaPlaceIdPorTitulo.get(claveTitulo) ||
-      "";
-
-    if (imagenCruda && !imagenLimpia) {
-      setAvisoSala(
-        "La URL de portada debe empezar con https:// o quedar vacía.",
-      );
-      return;
-    }
-
-    const yaExisteEnSala = juegos.some((j) => {
-      const mismaClave = normalizarClaveJuego(j.titulo) === claveTitulo;
-      const mismoPlaceId =
-        Boolean(placeIdLimpio) &&
-        Boolean(normalizarPlaceId(j.placeId)) &&
-        normalizarPlaceId(j.placeId) === placeIdLimpio;
-      return mismaClave || mismoPlaceId;
-    });
-
-    if (yaExisteEnSala) {
-      setAvisoSala(
-        `"${tituloLimpio}" ya está agregado en esta sala. No se permiten juegos duplicados.`,
-      );
-      return;
-    }
-
-    setCreandoJuego(true);
-    try {
-      await sincronizarJuegoEnCatalogoAutomatico({
-        titulo: tituloLimpio,
-        categoria: generoLimpio,
-        placeId: placeIdLimpio,
-        imagenUrl: imagenLimpia,
-      });
-
-      await addDoc(collection(db, "juegos_roblox"), {
-        salaId: salaActiva.id,
-        titulo: tituloLimpio,
-        tituloClave: claveTitulo,
-        genero: generoLimpio,
-        placeId: placeIdLimpio,
-        imagenUrl: imagenLimpia,
-        pendiente: nuevoEsPendiente,
-        calificaciones: {},
-        creadoEn: serverTimestamp(),
-      });
-
-      await registrarActividadSala(
-        salaActiva.id,
-        nuevoEsPendiente
-          ? `sumó "${tituloLimpio}" a pendientes y al catálogo`
-          : `agregó "${tituloLimpio}" al catálogo`,
-      );
-
-      setNuevoTitulo("");
-      setCategoriasSeleccionadasNuevo([]);
-      setFiltroCategoriasNuevo("");
-      setNuevaImagenUrl("");
-      setPlaceIdConsulta("");
-      setEstadoPortada("");
-      setBusquedaCatalogo("");
-      setMostrarDesplegableCategorias(false);
-      setNuevoEsPendiente(false);
-      setMostrarFormJuego(false);
-    } catch (error) {
-      console.error("Error al crear juego:", error);
-      setAvisoSala("No se pudo guardar el juego en la sala.");
-    } finally {
-      setCreandoJuego(false);
-    }
-  }
-
-  async function guardarCambiosJuego(item: JuegoRoblox) {
-    if (!salaActiva) return;
-    setAvisoSala("");
-
-    const draftImagenCruda = (
-      imagenesEdicionDraft[item.id] ?? item.imagenUrl
-    ).trim();
-    const draftImagen = normalizarUrlSegura(draftImagenCruda);
-    if (draftImagenCruda && !draftImagen) {
-      setAvisoSala("La URL de portada editada debe empezar con https://.");
-      return;
-    }
-
-    const draftPlaceIdCrudo = (
-      placeIdsEdicionDraft[item.id] ?? item.placeId
-    ).trim();
-    const draftPlaceId = normalizarPlaceId(draftPlaceIdCrudo);
-    if (draftPlaceIdCrudo && !draftPlaceId) {
-      setAvisoSala(
-        "El Place ID debe ser numérico (o pegá el link completo del juego de Roblox).",
-      );
-      return;
-    }
-
-    setGuardandoId(item.id);
-    try {
-      const puntajeElegido =
-        puntajeMioDraft[item.id] ??
-        item.calificaciones[nombreUsuarioActual]?.puntaje ??
-        0;
-      const opinionElegida =
-        opinionMiaDraft[item.id] ??
-        item.calificaciones[nombreUsuarioActual]?.opinion ??
-        "";
-      const draftGenero =
-        unirCategoriasConBarras(
-          separarCategorias(generosEdicionDraft[item.id] ?? item.genero),
-        ) || "General";
-
-      const siguienteCalificaciones: Record<string, CalificacionJugador> = {
-        ...item.calificaciones,
-      };
-
-      if (puntajeElegido > 0 || opinionElegida.trim().length > 0) {
-        siguienteCalificaciones[nombreUsuarioActual] = {
-          jugador: nombreUsuarioActual,
-          simbolo: simboloUsuarioActual,
-          color: colorIdentUsuarioActual,
-          puntaje: puntajeElegido,
-          opinion: opinionElegida.trim(),
-        };
-      } else {
-        delete siguienteCalificaciones[nombreUsuarioActual];
-      }
-
-      await updateDoc(doc(db, "juegos_roblox", item.id), {
-        genero: draftGenero,
-        placeId: draftPlaceId,
-        imagenUrl: draftImagen,
-        calificaciones: siguienteCalificaciones,
-      });
-
-      setMostrarDesplegableCategoriasEditar(false);
-
-      try {
-        await sincronizarJuegoEnCatalogoAutomatico({
-          titulo: item.titulo,
-          categoria: draftGenero,
-          placeId: draftPlaceId,
-          imagenUrl: draftImagen,
-        });
-      } catch (errCatalogo) {
-        console.warn(
-          "No se pudo sincronizar el juego en el catálogo global:",
-          errCatalogo,
-        );
-      }
-
-      try {
-        await registrarActividadSala(
-          salaActiva.id,
-          puntajeElegido > 0
-            ? `puntuó "${item.titulo}" con ★ ${puntajeElegido}`
-            : `actualizó "${item.titulo}"`,
-        );
-      } catch (errActividad) {
-        console.warn(
-          "No se pudo registrar la actividad de la sala:",
-          errActividad,
-        );
-      }
-    } catch (error) {
-      console.error("Error al guardar cambios del juego:", error);
-      setAvisoSala("No se pudieron guardar los cambios del juego.");
-    } finally {
-      setGuardandoId(null);
-    }
-  }
-
-  async function alternarPendiente(item: JuegoRoblox) {
-    if (!salaActiva) return;
-    setAvisoSala("");
-    const siguientePendiente = !item.pendiente;
-    try {
-      await updateDoc(doc(db, "juegos_roblox", item.id), {
-        pendiente: siguientePendiente,
-      });
-      await registrarActividadSala(
-        salaActiva.id,
-        siguientePendiente
-          ? `movió "${item.titulo}" a pendientes`
-          : `marcó "${item.titulo}" como jugado`,
-      );
-    } catch (error) {
-      console.error("Error al cambiar estado pendiente:", error);
-      setAvisoSala("No se pudo mover el juego de estado.");
-    }
-  }
-
-  async function eliminarJuego(id: string) {
-    if (!salaActiva) return;
-    setAvisoSala("");
-    const objetivo = juegos.find((j) => j.id === id);
-    try {
-      await deleteDoc(doc(db, "juegos_roblox", id));
-      if (juegoSeleccionadoId === id) {
-        setJuegoSeleccionadoId(null);
-      }
-      if (objetivo) {
-        await registrarActividadSala(
-          salaActiva.id,
-          `eliminó "${objetivo.titulo}"`,
-        );
-      }
-    } catch (error) {
-      console.error("Error al eliminar juego:", error);
-      setAvisoSala("No se pudo eliminar el juego.");
-    }
-  }
-
-  async function expulsarJugadorDeSala(etiquetaRaw: string) {
-    if (!salaActiva || !puedeGestionarSala(salaActiva)) return;
-    setAvisoSala("");
-    const quitado = parsearEtiquetaConectado(etiquetaRaw);
-
-    try {
-      const uidActual = auth.currentUser?.uid || "";
-      const idsMiembros = Array.isArray(salaActiva.miembrosUids)
-        ? salaActiva.miembrosUids
-        : salaActiva.miembros
-          ? Object.keys(salaActiva.miembros)
-          : [];
-
-      const candidatosUid = idsMiembros.filter(
-        (uid) =>
-          Boolean(uid) && uid !== uidActual && uid !== salaActiva.creadorUid,
-      );
-
-      // Si hay un único miembro candidato claro o coincide con un uid registrado,
-      // validamos y quitamos la membresía en el servidor antes de tocar `conectados`.
-      if (candidatosUid.length === 1) {
-        const idToken = await auth.currentUser?.getIdToken();
-        if (!idToken) {
-          setAvisoSala(
-            "Debés iniciar sesión para quitar jugadores de la sala.",
-          );
-          return;
-        }
-
-        const res = await fetch("/api/salas/miembros", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${idToken}`,
-          },
-          body: JSON.stringify({
-            salaId: salaActiva.id,
-            targetUid: candidatosUid[0],
-            accion: "expulsar",
-          }),
-        });
-
-        const data = (await res.json()) as { ok?: boolean; error?: string };
-        if (!res.ok || !data.ok) {
-          setAvisoSala(
-            data.error ||
-              "No se pudo quitar al jugador de la sala en el servidor.",
-          );
-          return;
-        }
-      }
-
-      const salaRef = doc(db, "salas_gaming", salaActiva.id);
-      await runTransaction(db, async (transaction) => {
-        const snap = await transaction.get(salaRef);
-        if (!snap.exists()) return;
-        const actuales = Array.isArray(snap.data().conectados)
-          ? snap.data().conectados.map((u: unknown) => String(u))
-          : [];
-        const actualizados = actuales.filter((u: string) => u !== etiquetaRaw);
-        transaction.update(salaRef, { conectados: actualizados });
-      });
-
-      await registrarActividadSala(
-        salaActiva.id,
-        `quitó a ${quitado.apodo} de la sala`,
-      );
-    } catch (error) {
-      console.error("Error al quitar jugador de la sala:", error);
-      setAvisoSala("No se pudo quitar al jugador de la sala.");
-    }
-  }
-
-  const juegosJugados = useMemo(
-    () => juegos.filter((j) => !j.pendiente),
-    [juegos],
-  );
-
-  const juegosPendientes = useMemo(
-    () => juegos.filter((j) => j.pendiente),
-    [juegos],
-  );
-
-  const juegosConImagen = useMemo(
-    () => juegos.filter((j) => Boolean(normalizarUrlSegura(j.imagenUrl))),
-    [juegos],
-  );
-
-  const candidatosRuleta = useMemo(() => {
-    return modoRuletaActivo === "pendientes" ? juegosPendientes : juegos;
-  }, [modoRuletaActivo, juegosPendientes, juegos]);
-
-  function abrirModalRuleta(modo: ModoRuleta) {
-    if (timerRuletaRef.current) {
-      clearTimeout(timerRuletaRef.current);
-      timerRuletaRef.current = null;
-    }
-    setAvisoSala("");
-    setModoRuletaActivo(modo);
-    setGirandoRuleta(false);
-    setJuegoGanadorRuleta(null);
-    setModalRuletaAbierto(true);
-  }
-
-  function girarRuletaAnimada() {
-    if (girandoRuleta || candidatosRuleta.length === 0) return;
-
-    const total = candidatosRuleta.length;
-    const indiceGanador = Math.floor(Math.random() * total);
-    const elegido = candidatosRuleta[indiceGanador];
-
-    const anguloPorGajo = 360 / total;
-    const centroGajoDeg = indiceGanador * anguloPorGajo + anguloPorGajo / 2;
-    const objetivoModulo = (360 - (centroGajoDeg % 360) + 360) % 360;
-    const actualModulo = ((rotacionRuletaDeg % 360) + 360) % 360;
-    const delta = (objetivoModulo - actualModulo + 360) % 360;
-
-    const nuevaRotacion = rotacionRuletaDeg + 360 * 6 + delta;
-
-    setJuegoGanadorRuleta(null);
-    setGirandoRuleta(true);
-    setRotacionRuletaDeg(nuevaRotacion);
-
-    if (timerRuletaRef.current) {
-      clearTimeout(timerRuletaRef.current);
-    }
-
-    timerRuletaRef.current = setTimeout(() => {
-      setGirandoRuleta(false);
-      setJuegoGanadorRuleta(elegido);
-      if (salaActiva) {
-        registrarActividadSala(
-          salaActiva.id,
-          `giró la ruleta (${
-            modoRuletaActivo === "pendientes" ? "Pendientes" : "Todos"
-          }) y salió "${elegido.titulo}"`,
-        );
-      }
-    }, 4300);
-  }
-
-  function seleccionarJuegoParaDetalle(item: JuegoRoblox) {
-    const seleccionado = juegoSeleccionadoId === item.id;
-    const miCal = item.calificaciones[nombreUsuarioActual];
-    setPuntajeMioDraft((prev) => ({
-      ...prev,
-      [item.id]: miCal?.puntaje ?? 0,
-    }));
-    setOpinionMiaDraft((prev) => ({
-      ...prev,
-      [item.id]: miCal?.opinion ?? "",
-    }));
-    setImagenesEdicionDraft((prev) => ({
-      ...prev,
-      [item.id]: item.imagenUrl,
-    }));
-    setGenerosEdicionDraft((prev) => ({
-      ...prev,
-      [item.id]: item.genero,
-    }));
-    setPlaceIdsEdicionDraft((prev) => ({
-      ...prev,
-      [item.id]: item.placeId,
-    }));
-    setMostrarDesplegableCategoriasEditar(false);
-    setJuegoSeleccionadoId(seleccionado ? null : item.id);
-  }
-
-  function irAlJuegoGanador(juego: JuegoRoblox) {
-    const miCal = juego.calificaciones[nombreUsuarioActual];
-    setPuntajeMioDraft((prev) => ({
-      ...prev,
-      [juego.id]: miCal?.puntaje ?? 0,
-    }));
-    setOpinionMiaDraft((prev) => ({
-      ...prev,
-      [juego.id]: miCal?.opinion ?? "",
-    }));
-    setImagenesEdicionDraft((prev) => ({
-      ...prev,
-      [juego.id]: juego.imagenUrl,
-    }));
-    setGenerosEdicionDraft((prev) => ({
-      ...prev,
-      [juego.id]: juego.genero,
-    }));
-    setPlaceIdsEdicionDraft((prev) => ({
-      ...prev,
-      [juego.id]: juego.placeId,
-    }));
-    setMostrarDesplegableCategoriasEditar(false);
-
-    setModalRuletaAbierto(false);
-    setJuegoGanadorRuleta(null);
-    setPestana(juego.pendiente ? "pendientes" : "juegos");
-    setBusqueda("");
-    setFiltroRapido("todos");
-    setJuegoSeleccionadoId(juego.id);
-  }
-
-  const rankingOrdenado = useMemo(() => {
-    return [...juegosJugados]
-      .map((j) => ({
-        ...j,
-        promedio: calcularPromedioGrupal(j.calificaciones),
-      }))
-      .sort((a, b) => {
-        if (a.promedio === null && b.promedio === null) return 0;
-        if (a.promedio === null) return 1;
-        if (b.promedio === null) return -1;
-        return b.promedio - a.promedio;
-      });
-  }, [juegosJugados]);
 
   const estadisticas = useMemo(() => {
     const totalRegistrados = juegos.length;
@@ -2865,90 +1070,6 @@ export default function HomePage() {
     });
   }, [logrosSala, filtroEstadoLogros, filtroCategoriaLogros]);
 
-  const listaParaMostrar = useMemo(() => {
-    let base: JuegoRoblox[] = [];
-    if (pestana === "pendientes") base = juegosPendientes;
-    else if (pestana === "ranking") base = rankingOrdenado;
-    else if (pestana === "galeria") base = juegosConImagen;
-    else base = juegosJugados;
-
-    const q = busqueda.trim().toLowerCase();
-    if (q) {
-      base = base.filter((j) => {
-        const textoOpiniones = Object.values(j.calificaciones)
-          .map((c) => `${c.jugador} ${c.opinion}`)
-          .join(" ")
-          .toLowerCase();
-        return (
-          j.titulo.toLowerCase().includes(q) ||
-          j.genero.toLowerCase().includes(q) ||
-          textoOpiniones.includes(q)
-        );
-      });
-    }
-
-    if (filtroRapido === "favoritos") {
-      base = base.filter((j) => {
-        const prom = calcularPromedioGrupal(j.calificaciones);
-        return prom !== null && prom >= 4;
-      });
-    } else if (filtroRapido === "falta_puntuar") {
-      base = base.filter((j) => {
-        const mia = j.calificaciones[nombreUsuarioActual];
-        return !mia || mia.puntaje <= 0;
-      });
-    }
-
-    const criterioEfectivo: CriterioOrden =
-      pestana === "ranking" && ordenActual === "reciente"
-        ? "mayor_puntaje"
-        : ordenActual;
-
-    const ordenada = [...base];
-    if (criterioEfectivo === "alfabetico") {
-      ordenada.sort((a, b) =>
-        a.titulo.localeCompare(b.titulo, "es", { sensitivity: "base" }),
-      );
-    } else if (criterioEfectivo === "mayor_puntaje") {
-      ordenada.sort((a, b) => {
-        const pa = calcularPromedioGrupal(a.calificaciones);
-        const pb = calcularPromedioGrupal(b.calificaciones);
-        if (pa === null && pb === null) return 0;
-        if (pa === null) return 1;
-        if (pb === null) return -1;
-        return pb - pa;
-      });
-    } else if (criterioEfectivo === "menor_puntaje") {
-      ordenada.sort((a, b) => {
-        const pa = calcularPromedioGrupal(a.calificaciones);
-        const pb = calcularPromedioGrupal(b.calificaciones);
-        if (pa === null && pb === null) return 0;
-        if (pa === null) return 1;
-        if (pb === null) return -1;
-        return pa - pb;
-      });
-    } else {
-      ordenada.sort((a, b) => b.creadoEnMs - a.creadoEnMs);
-    }
-
-    return ordenada;
-  }, [
-    pestana,
-    juegosPendientes,
-    rankingOrdenado,
-    juegosConImagen,
-    juegosJugados,
-    busqueda,
-    filtroRapido,
-    ordenActual,
-    nombreUsuarioActual,
-  ]);
-
-  const juegoDetalleActivo = useMemo(() => {
-    if (!juegoSeleccionadoId) return null;
-    return listaParaMostrar.find((j) => j.id === juegoSeleccionadoId) ?? null;
-  }, [juegoSeleccionadoId, listaParaMostrar]);
-
   const fondoApp = esOscuro
     ? "bg-gradient-to-br from-slate-950 via-indigo-950/60 to-slate-900 text-slate-100"
     : "bg-gradient-to-br from-purple-50/80 via-pink-50/50 to-sky-100/70 text-slate-800";
@@ -2974,15 +1095,8 @@ export default function HomePage() {
       juegosPendientesCount={juegosPendientes.length}
       juegosTotalesCount={juegos.length}
       juegoGanadorRuleta={juegoGanadorRuleta}
-      onCerrar={() => {
-        if (timerRuletaRef.current) clearTimeout(timerRuletaRef.current);
-        setGirandoRuleta(false);
-        setModalRuletaAbierto(false);
-      }}
-      onCambiarModo={(modo) => {
-        setModoRuletaActivo(modo);
-        setJuegoGanadorRuleta(null);
-      }}
+      onCerrar={cerrarModalRuleta}
+      onCambiarModo={cambiarModoRuleta}
       onGirar={girarRuletaAnimada}
       onIrAlJuegoGanador={irAlJuegoGanador}
     />
@@ -3214,26 +1328,6 @@ export default function HomePage() {
   }
 
   // 3. Espacio principal dentro de la sala
-  const conectadosSinDuplicados = sincronizarListaConectados(
-    salaActiva.conectados,
-    etiquetaConectadoActual,
-    emailKeyActual,
-    nombreUsuarioActual,
-  ).map((raw) => {
-    const parsed = parsearEtiquetaConectado(raw);
-    const esYo = emailKeyActual
-      ? parsed.emailKey === emailKeyActual
-      : parsed.apodo.trim().toLowerCase() ===
-        nombreUsuarioActual.trim().toLowerCase();
-    return {
-      raw,
-      simbolo: esYo ? simboloUsuarioActual : parsed.simbolo,
-      apodo: esYo ? nombreUsuarioActual : parsed.apodo,
-      color: esYo ? colorIdentUsuarioActual : parsed.color,
-      esYo,
-    };
-  });
-
   const urlRobloxDetalle = juegoDetalleActivo
     ? construirUrlRoblox(juegoDetalleActivo.placeId)
     : "";
