@@ -62,6 +62,9 @@ export interface SalaGaming {
   nombre: string;
   contrasena: string;
   creadaPor: string;
+  creadorUid?: string;
+  miembros?: Record<string, "admin" | "miembro">;
+  miembrosUids?: string[];
   conectados: string[];
   actividadReciente: EventoSala[];
 }
